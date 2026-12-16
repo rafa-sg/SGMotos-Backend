@@ -1,9 +1,11 @@
 import { PartialType } from '@nestjs/swagger';
 import {
+  IsInt,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 import { Recortar } from '../../common/validacion.js';
@@ -61,6 +63,14 @@ export class DatosClienteDto {
   @IsString()
   @MaxLength(250)
   direccionTrabajo?: string;
+}
+
+export class CrearClienteDto extends DatosClienteDto {
+  /** Solo la envía quien ve todas las sucursales */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sucursalId?: number;
 }
 
 export class EditarClienteDto extends PartialType(DatosClienteDto, {

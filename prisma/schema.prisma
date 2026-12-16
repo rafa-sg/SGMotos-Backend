@@ -82,7 +82,8 @@ model Usuario {
   sucursal     Sucursal?    @relation(fields: [sucursalId], references: [id])
   sesiones     Sesion[]
   cotizaciones Cotizacion[]
-  contratos    Contrato[]
+  contratos    Contrato[]   @relation("vendedor")
+  anulados     Contrato[]   @relation("anuladoPor")
   pagos        Pago[]
   auditoria    Auditoria[]
 
@@ -211,10 +212,14 @@ model Contrato {
   gastosAdministrativos Decimal        @map("gastos_administrativos") @db.Decimal(12, 2)
   cuota                 Decimal        @db.Decimal(12, 2)
   fechaFirma            DateTime       @map("fecha_firma") @db.Date
+  motivoAnulacion       String?        @map("motivo_anulacion") @db.VarChar(500)
+  anuladoPorId          Int?           @map("anulado_por_id")
+  anuladoEn             DateTime?      @map("anulado_en") @db.Timestamptz(3)
   creadoEn              DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   sucursal   Sucursal   @relation(fields: [sucursalId], references: [id])
-  usuario    Usuario    @relation(fields: [usuarioId], references: [id])
+  usuario    Usuario    @relation("vendedor", fields: [usuarioId], references: [id])
+  anuladoPor Usuario?   @relation("anuladoPor", fields: [anuladoPorId], references: [id])
   cliente    Cliente    @relation(fields: [clienteId], references: [id])
   moto       Moto       @relation(fields: [motoId], references: [id])
   cotizacion Cotizacion @relation(fields: [cotizacionId], references: [id])

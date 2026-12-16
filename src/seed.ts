@@ -1,7 +1,11 @@
 // Datos inventados para desarrollo. Se puede ejecutar varias veces.
 import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PERMISOS, type CodigoPermiso } from './common/permisos.js';
+import {
+  PERMISOS,
+  PERMISOS_VENDEDOR,
+  type CodigoPermiso,
+} from './common/permisos.js';
 import { PrismaClient } from './generated/prisma/client.js';
 import { cifrarClave } from './modules/auth/clave.js';
 
@@ -15,10 +19,6 @@ if (!clave) throw new Error('Falta SEED_CLAVE en .env');
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
-
-const PERMISOS_VENDEDOR: CodigoPermiso[] = PERMISOS.filter(
-  (p) => p !== 'cotizaciones.eliminar',
-);
 
 async function crearRol(
   nombre: string,

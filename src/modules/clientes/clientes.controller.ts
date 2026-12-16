@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -17,6 +18,7 @@ import { PaginaDto } from '../../common/validacion.js';
 import {
   aCliente,
   ClienteRespuesta,
+  CrearClienteDto,
   EditarClienteDto,
   ListaClientes,
 } from './clientes.dto.js';
@@ -36,6 +38,25 @@ export class ClientesController {
   ): Promise<ListaClientes> {
     const { datos, total } = await this.clientes.listar(usuario, filtros);
     return { datos: datos.map(aCliente), total };
+  }
+
+  @Get(':id')
+  @Permiso('clientes.ver')
+  async obtener(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<ClienteRespuesta> {
+    return aCliente(await this.clientes.obtener(usuario, id));
+  }
+
+  /** Registra un cliente. No admite DUI repetido */
+  @Post()
+  @Permiso('clientes.crear')
+  async crear(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Body() dto: CrearClienteDto,
+  ): Promise<ClienteRespuesta> {
+    return aCliente(await this.clientes.registrar(usuario, dto));
   }
 
   /** Completa o corrige los datos de un cliente */

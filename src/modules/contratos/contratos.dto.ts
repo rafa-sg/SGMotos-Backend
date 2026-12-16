@@ -1,7 +1,13 @@
-import { IsEnum, IsOptional } from 'class-validator';
+import {
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { aTexto, CERO, sumar } from '../../common/dinero.js';
 import { fechaATexto, hoy } from '../../common/fechas.js';
-import { PaginaDto } from '../../common/validacion.js';
+import { PaginaDto, Recortar } from '../../common/validacion.js';
 import { EstadoContrato, type Prisma } from '../../generated/prisma/client.js';
 import { aCliente, ClienteRespuesta } from '../clientes/clientes.dto.js';
 import { aMoto, MotoRespuesta } from '../motos/motos.dto.js';
@@ -11,6 +17,20 @@ export class BuscarContratosDto extends PaginaDto {
   @IsOptional()
   @IsEnum(EstadoContrato)
   estado?: EstadoContrato;
+}
+
+export class AnularContratoDto {
+  @Recortar()
+  @IsString()
+  @MinLength(5)
+  @MaxLength(500)
+  motivo: string;
+}
+
+export class AnulacionRespuesta {
+  motivo: string;
+  usuario: string;
+  fecha: Date;
 }
 
 export class ContratoResumen {
@@ -68,6 +88,8 @@ export class ContratoRespuesta {
   exigibleHoy: string;
   /** Lo necesario para cancelar todas las cuotas hoy */
   totalPendiente: string;
+  /** Solo en contratos anulados */
+  anulacion: AnulacionRespuesta | null;
   cuotas: CuotaRespuesta[];
 }
 
@@ -75,6 +97,7 @@ export const incluirEnContrato = {
   cliente: true,
   moto: true,
   usuario: { select: { nombre: true } },
+  anuladoPor: { select: { nombre: true } },
   cuotas: { orderBy: { numero: 'asc' } },
 } satisfies Prisma.ContratoInclude;
 
@@ -93,7 +116,9 @@ export function aContrato(
     return { cuota, pendiente, total, pagada: total.isZero() };
   });
 
-  const vencidas = cuotas.filter((x) => x.cuota.fechaVencimiento <= fecha);
+  // Un contrato anulado conserva sus cuotas, pero ya no se cobra nada.
+  const porCobrar = cobrable ? cuotas : [];
+  const vencidas = porCobrar.filter((x) => x.cuota.fechaVencimiento <= fecha);
 
   return {
     id: c.id,
@@ -117,7 +142,15 @@ export function aContrato(
     capitalVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.capital))),
     interesVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.interes))),
     exigibleHoy: aTexto(sumar(vencidas.map((x) => x.total))),
-    totalPendiente: aTexto(sumar(cuotas.map((x) => x.total))),
+    totalPendiente: aTexto(sumar(porCobrar.map((x) => x.total))),
+    anulacion:
+      c.anuladoEn && c.anuladoPor && c.motivoAnulacion
+        ? {
+            motivo: c.motivoAnulacion,
+            usuario: c.anuladoPor.nombre,
+            fecha: c.anuladoEn,
+          }
+        : null,
     cuotas: cuotas.map(({ cuota, pendiente, total, pagada }) => ({
       id: cuota.id,
       numero: cuota.numero,

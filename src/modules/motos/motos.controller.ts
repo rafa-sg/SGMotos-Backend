@@ -1,20 +1,33 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
-  alcance,
   Permiso,
   UsuarioActual,
   type UsuarioSesion,
 } from '../../common/sesion.js';
-import { aPagina } from '../../common/validacion.js';
-import type { Prisma } from '../../generated/prisma/client.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { aMoto, BuscarMotosDto, ListaMotos } from './motos.dto.js';
+import {
+  aMoto,
+  BuscarMotosDto,
+  CrearMotoDto,
+  EditarMotoDto,
+  ListaMotos,
+  MotoRespuesta,
+} from './motos.dto.js';
+import { MotosService } from './motos.service.js';
 
 @ApiTags('motos')
 @Controller('motos')
 export class MotosController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly motos: MotosService) {}
 
   /** Busca por marca, modelo, chasis o motor */
   @Get()
@@ -23,27 +36,37 @@ export class MotosController {
     @UsuarioActual() usuario: UsuarioSesion,
     @Query() filtros: BuscarMotosDto,
   ): Promise<ListaMotos> {
-    const contiene = { contains: filtros.buscar, mode: 'insensitive' } as const;
-    const where: Prisma.MotoWhereInput = {
-      ...alcance(usuario),
-      estado: filtros.estado,
-      ...(filtros.buscar && {
-        OR: [
-          { marca: contiene },
-          { modelo: contiene },
-          { chasis: contiene },
-          { motor: contiene },
-        ],
-      }),
-    };
-    const [motos, total] = await Promise.all([
-      this.prisma.moto.findMany({
-        where,
-        orderBy: [{ marca: 'asc' }, { modelo: 'asc' }, { id: 'asc' }],
-        ...aPagina(filtros),
-      }),
-      this.prisma.moto.count({ where }),
-    ]);
-    return { datos: motos.map(aMoto), total };
+    const { datos, total } = await this.motos.listar(usuario, filtros);
+    return { datos: datos.map(aMoto), total };
+  }
+
+  @Get(':id')
+  @Permiso('motos.ver')
+  async obtener(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<MotoRespuesta> {
+    return aMoto(await this.motos.obtener(usuario, id));
+  }
+
+  /** Registra una moto. No admite chasis ni motor repetidos */
+  @Post()
+  @Permiso('motos.editar')
+  async crear(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Body() dto: CrearMotoDto,
+  ): Promise<MotoRespuesta> {
+    return aMoto(await this.motos.crear(usuario, dto));
+  }
+
+  /** Edita una moto disponible. Las vendidas no se pueden cambiar */
+  @Patch(':id')
+  @Permiso('motos.editar')
+  async editar(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EditarMotoDto,
+  ): Promise<MotoRespuesta> {
+    return aMoto(await this.motos.editar(usuario, id, dto));
   }
 }

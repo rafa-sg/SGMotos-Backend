@@ -1,6 +1,18 @@
-import { IsEnum, IsOptional } from 'class-validator';
+import { PartialType } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { aTexto } from '../../common/dinero.js';
-import { PaginaDto } from '../../common/validacion.js';
+import { EsDinero, PaginaDto, Recortar } from '../../common/validacion.js';
 import { EstadoMoto, type Moto } from '../../generated/prisma/client.js';
 
 export class BuscarMotosDto extends PaginaDto {
@@ -8,6 +20,56 @@ export class BuscarMotosDto extends PaginaDto {
   @IsEnum(EstadoMoto)
   estado?: EstadoMoto;
 }
+
+/** Sin espacios y en mayúsculas, para que "abc 1" y "ABC1" sean el mismo. */
+const NormalizarSerie = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.replace(/\s/g, '').toUpperCase() : value,
+  );
+
+const SERIE = /^[A-Z0-9-]{4,50}$/;
+
+export class DatosMotoDto {
+  @NormalizarSerie()
+  @Matches(SERIE, { message: 'chasis solo lleva letras, números y guiones' })
+  chasis: string;
+
+  @NormalizarSerie()
+  @Matches(SERIE, { message: 'motor solo lleva letras, números y guiones' })
+  motor: string;
+
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  marca: string;
+
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  modelo: string;
+
+  @IsInt()
+  @Min(1950)
+  @Max(2100)
+  anio: number;
+
+  @EsDinero()
+  precio: string;
+}
+
+export class CrearMotoDto extends DatosMotoDto {
+  /** Solo la envía quien ve todas las sucursales */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  sucursalId?: number;
+}
+
+export class EditarMotoDto extends PartialType(DatosMotoDto, {
+  skipNullProperties: false,
+}) {}
 
 export class MotoRespuesta {
   id: number;

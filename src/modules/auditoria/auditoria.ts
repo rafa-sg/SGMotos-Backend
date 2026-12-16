@@ -9,7 +9,8 @@ export async function registrarAuditoria(
     accion: string;
     entidad: string;
     entidadId: number;
-    sucursalId: number;
+    /** Se omite en lo que afecta a todas, como los planes. */
+    sucursalId?: number;
     detalle?: Prisma.InputJsonObject;
   },
 ) {

@@ -1,32 +1,55 @@
-import { Controller, Get } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { aTexto } from '../../common/dinero.js';
-import { Permiso } from '../../common/sesion.js';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { PlanRespuesta } from './planes.dto.js';
+import {
+  Permiso,
+  UsuarioActual,
+  type UsuarioSesion,
+} from '../../common/sesion.js';
+import {
+  aPlan,
+  CrearPlanDto,
+  EditarPlanDto,
+  PlanRespuesta,
+} from './planes.dto.js';
+import { PlanesService } from './planes.service.js';
 
 @ApiTags('planes')
 @Controller('planes')
 export class PlanesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly planes: PlanesService) {}
 
-  /** Planes activos */
+  /** Todos los planes. Solo los activos se usan al cotizar */
   @Get()
   @Permiso('planes.ver')
   async listar(): Promise<PlanRespuesta[]> {
-    const planes = await this.prisma.plan.findMany({
-      where: { activo: true },
-      orderBy: { plazoMinimo: 'asc' },
-    });
-    return planes.map((p) => ({
-      id: p.id,
-      nombre: p.nombre,
-      plazoMinimo: p.plazoMinimo,
-      plazoMaximo: p.plazoMaximo,
-      tasa: p.tasa.toString(),
-      primaMinimaPorcentaje: p.primaMinimaPorcentaje.toString(),
-      moraPorcentaje: p.moraPorcentaje.toString(),
-      gastosAdministrativos: aTexto(p.gastosAdministrativos),
-    }));
+    return (await this.planes.listar()).map(aPlan);
+  }
+
+  @Post()
+  @Permiso('planes.editar')
+  async crear(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Body() dto: CrearPlanDto,
+  ): Promise<PlanRespuesta> {
+    return aPlan(await this.planes.crear(usuario, dto));
+  }
+
+  /** Cambia las condiciones de lo que se cotice después, no de los contratos */
+  @Patch(':id')
+  @Permiso('planes.editar')
+  async editar(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EditarPlanDto,
+  ): Promise<PlanRespuesta> {
+    return aPlan(await this.planes.editar(usuario, id, dto));
   }
 }

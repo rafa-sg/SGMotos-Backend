@@ -20,6 +20,15 @@ export const EsDinero = () =>
     }),
   );
 
+/** Porcentaje en texto, de 0 a 99.99. */
+export const EsPorcentaje = () =>
+  applyDecorators(
+    ApiProperty({ type: String, example: '3.5' }),
+    Matches(/^\d{1,2}(\.\d{1,2})?$/, {
+      message: '$property debe ser un texto como "3.5"',
+    }),
+  );
+
 export const Recortar = () =>
   Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,

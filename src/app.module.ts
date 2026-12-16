@@ -7,6 +7,7 @@ import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module.j
 import { MotosModule } from './modules/motos/motos.module.js';
 import { PagosModule } from './modules/pagos/pagos.module.js';
 import { PlanesModule } from './modules/planes/planes.module.js';
+import { SucursalesModule } from './modules/sucursales/sucursales.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AuthModule,
+    SucursalesModule,
     PlanesModule,
     MotosModule,
     ClientesModule,

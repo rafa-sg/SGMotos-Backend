@@ -36,3 +36,8 @@ la base sin borrarlos. Solo Rodrigo cambia las tablas, siempre con una migració
 - `src/prisma/`: conexión a la base de datos
 - `prisma/`: esquema y migraciones
 - `test/`: pruebas de la API completa
+
+## Por confirmar
+
+En [`docs/por-confirmar/`](docs/por-confirmar/) están las preguntas para el
+cliente y lo que debe verificar el equipo, con un documento por fase.

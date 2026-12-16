@@ -1,4 +1,13 @@
-import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   Permiso,
@@ -7,6 +16,7 @@ import {
 } from '../../common/sesion.js';
 import {
   aContrato,
+  AnularContratoDto,
   BuscarContratosDto,
   ContratoRespuesta,
   ListaContratos,
@@ -35,6 +45,19 @@ export class ContratosController {
     @UsuarioActual() usuario: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
   ): Promise<ContratoRespuesta> {
+    return aContrato(await this.contratos.obtener(usuario, id));
+  }
+
+  /** Anula un contrato firmado y deja la moto disponible. Conserva los pagos */
+  @Post(':id/anular')
+  @HttpCode(200)
+  @Permiso('contratos.anular')
+  async anular(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AnularContratoDto,
+  ): Promise<ContratoRespuesta> {
+    await this.contratos.anular(usuario, id, dto.motivo);
     return aContrato(await this.contratos.obtener(usuario, id));
   }
 }

@@ -5,7 +5,11 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { fechaATexto, hoy, sumarMeses } from '../src/common/fechas.js';
-import { PERMISOS, type CodigoPermiso } from '../src/common/permisos.js';
+import {
+  PERMISOS,
+  PERMISOS_VENDEDOR,
+  type CodigoPermiso,
+} from '../src/common/permisos.js';
 import { configurarApp } from '../src/configurar-app.js';
 import { cifrarClave } from '../src/modules/auth/clave.js';
 import type {
@@ -120,11 +124,7 @@ beforeAll(async () => {
       },
     });
   const rolAdmin = await rol('Administrador', true, PERMISOS);
-  const rolVendedor = await rol(
-    'Vendedor',
-    false,
-    PERMISOS.filter((p) => p !== 'cotizaciones.eliminar'),
-  );
+  const rolVendedor = await rol('Vendedor', false, PERMISOS_VENDEDOR);
   const rolLectura = await rol('Lectura', false, ['contratos.ver']);
 
   sucursales = [];
@@ -164,6 +164,11 @@ beforeAll(async () => {
     moraPorcentaje: '5',
     gastosAdministrativos: '35',
   } as const;
+  // Por si una ejecución anterior se cortó con su plan de prueba activo.
+  await prisma.plan.updateMany({
+    where: { plazoMinimo: { gt: 24 } },
+    data: { activo: false },
+  });
   await prisma.plan.createMany({
     data: [
       { nombre: 'Tres', plazoMinimo: 3, plazoMaximo: 3, tasa: '0', ...comun },
@@ -541,5 +546,206 @@ describe('permisos y sucursales, llamando a la API directamente', () => {
         },
       ],
     });
+  });
+});
+
+describe('clientes y motos', () => {
+  const datosMoto = () => ({
+    chasis: `ch ${corrida}${++serie}`,
+    motor: `mo${corrida}${serie}`,
+    marca: 'Marca',
+    modelo: 'Modelo',
+    anio: 2027,
+    precio: '1500.00',
+  });
+
+  it('registra clientes en la sucursal correcta y sin DUI repetido', async () => {
+    const dui = siguienteDui();
+    const datos = { nombre: 'Persona Inventada', dui };
+    const r = await vendedor1.post('/clientes').send(datos).expect(201);
+    const cliente = r.body as { id: number; sucursalId: number };
+    expect(cliente.sucursalId).toBe(sucursales[0]);
+    await vendedor1.get(`/clientes/${cliente.id}`).expect(200);
+    await vendedor2.get(`/clientes/${cliente.id}`).expect(404);
+    await vendedor2.post('/clientes').send(datos).expect(409);
+
+    const otro = { nombre: 'Otra Persona' };
+    await vendedor1
+      .post('/clientes')
+      .send({ ...otro, sucursalId: sucursales[1] })
+      .expect(403);
+    await admin.post('/clientes').send(otro).expect(400);
+    await admin
+      .post('/clientes')
+      .send({ ...otro, sucursalId: sucursales[1] })
+      .expect(201);
+  });
+
+  it('no quita el DUI de un cliente con contrato', async () => {
+    const { cliente } = await firmar();
+    await vendedor1
+      .patch(`/clientes/${cliente.id}`)
+      .send({ dui: null })
+      .expect(422);
+  });
+
+  it('solo el administrador registra motos, sin chasis ni motor repetidos', async () => {
+    const datos = { ...datosMoto(), sucursalId: sucursales[0] };
+    await vendedor1.post('/motos').send(datos).expect(403);
+    const r = await admin.post('/motos').send(datos).expect(201);
+    const moto = r.body as { id: number; chasis: string };
+    expect(moto.chasis).toBe(datos.chasis.replace(' ', '').toUpperCase());
+    await vendedor1.get(`/motos/${moto.id}`).expect(200);
+    await vendedor2.get(`/motos/${moto.id}`).expect(404);
+
+    const otra = { ...datosMoto(), sucursalId: sucursales[0] };
+    await admin
+      .post('/motos')
+      .send({ ...otra, chasis: datos.chasis.toUpperCase() })
+      .expect(409);
+    await admin
+      .post('/motos')
+      .send({ ...otra, motor: datos.motor })
+      .expect(409);
+    await admin
+      .post('/motos')
+      .send({ ...otra, precio: '0' })
+      .expect(422);
+  });
+
+  it('edita motos disponibles, no las vendidas', async () => {
+    const id = await crearMoto();
+    const r = await admin
+      .patch(`/motos/${id}`)
+      .send({ precio: '1100.00' })
+      .expect(200);
+    expect(r.body).toMatchObject({ precio: '1100.00', modelo: 'Modelo' });
+    await vendedor1.patch(`/motos/${id}`).send({ precio: '1.00' }).expect(403);
+    const { moto } = await firmar();
+    await admin.patch(`/motos/${moto.id}`).send({ precio: '1.00' }).expect(409);
+  });
+
+  it('cada quien ve sus sucursales', async () => {
+    const r = await vendedor1.get('/sucursales').expect(200);
+    expect((r.body as { id: number }[]).map((s) => s.id)).toEqual([
+      sucursales[0],
+    ]);
+    const todas = await admin.get('/sucursales').expect(200);
+    expect((todas.body as unknown[]).length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('anular contratos', () => {
+  const motivo = 'Motivo de prueba';
+
+  it('solo el administrador, con motivo, y la moto vuelve a estar disponible', async () => {
+    const { id, moto } = await firmar();
+    await cobrar(vendedor1, id, '50.00').expect(201);
+    await vendedor1
+      .post(`/contratos/${id}/anular`)
+      .send({ motivo })
+      .expect(403);
+    await admin.post(`/contratos/${id}/anular`).send({}).expect(400);
+    await admin
+      .post(`/contratos/${id}/anular`)
+      .send({ motivo: '        ' })
+      .expect(400);
+
+    const r = await admin
+      .post(`/contratos/${id}/anular`)
+      .send({ motivo })
+      .expect(200);
+    expect(r.body).toMatchObject({
+      estado: 'ANULADO',
+      anulacion: { motivo, usuario: 'admin' },
+      moto: { estado: 'DISPONIBLE' },
+      exigibleHoy: '0.00',
+      totalPendiente: '0.00',
+    });
+    await admin.post(`/contratos/${id}/anular`).send({ motivo }).expect(409);
+    await cobrar(vendedor1, id, '10.00').expect(409);
+    expect(await prisma.pago.count({ where: { contratoId: id } })).toBe(1);
+    expect(
+      await prisma.auditoria.count({
+        where: { accion: 'contratos.anular', entidadId: id },
+      }),
+    ).toBe(1);
+
+    // La misma moto se puede vender otra vez.
+    const nueva = await cotizar({ motoId: moto.id, dui: siguienteDui() });
+    await vendedor1
+      .post(`/cotizaciones/${nueva.id}/firmar`)
+      .send({})
+      .expect(201);
+  });
+
+  it('un cobro y una anulación a la vez no se mezclan', async () => {
+    const { id } = await firmar();
+    const [cobro, anulacion] = await Promise.all([
+      cobrar(vendedor1, id, '50.00'),
+      admin.post(`/contratos/${id}/anular`).send({ motivo }),
+    ]);
+    expect(anulacion.status).toBe(200);
+    expect([201, 409]).toContain(cobro.status);
+    expect(await prisma.pago.count({ where: { contratoId: id } })).toBe(
+      cobro.status === 201 ? 1 : 0,
+    );
+  });
+});
+
+describe('planes', () => {
+  it('el administrador los cambia sin afectar los contratos firmados', async () => {
+    const datos = {
+      nombre: `Plan ${corrida}`,
+      plazoMinimo: 60,
+      plazoMaximo: 60,
+      tasa: '2.5',
+      primaMinimaPorcentaje: '10',
+      moraPorcentaje: '5',
+      gastosAdministrativos: '35.00',
+      activo: true,
+    };
+    await vendedor1.post('/planes').send(datos).expect(403);
+    await admin
+      .post('/planes')
+      .send({ ...datos, plazoMinimo: 61 })
+      .expect(422);
+    await admin
+      .post('/planes')
+      .send({ ...datos, plazoMinimo: 24 })
+      .expect(409);
+    const r = await admin.post('/planes').send(datos).expect(201);
+    const planId = (r.body as { id: number }).id;
+    await admin
+      .post('/planes')
+      .send({ ...datos, plazoMinimo: 70, plazoMaximo: 70 })
+      .expect(409);
+
+    const contrato = await firmar(60);
+    const pendiente = await cotizar({ plazoMeses: 60, dui: siguienteDui() });
+    await vendedor1.patch(`/planes/${planId}`).send({ tasa: '9' }).expect(403);
+    await admin.patch(`/planes/${planId}`).send({ tasa: 4 }).expect(400);
+    await admin.patch(`/planes/${planId}`).send({ tasa: '4' }).expect(200);
+
+    expect(await ver(contrato.id)).toMatchObject({
+      tasa: '2.5',
+      cuota: contrato.cuota,
+    });
+    // Lo cotizado con la tasa anterior ya no se firma.
+    await vendedor1
+      .post(`/cotizaciones/${pendiente.id}/firmar`)
+      .send({})
+      .expect(409);
+
+    await admin.patch(`/planes/${planId}`).send({ activo: false }).expect(200);
+    await vendedor1
+      .post('/cotizaciones')
+      .send({
+        motoId: await crearMoto(),
+        prima: '100.00',
+        plazoMeses: 60,
+        cliente: { nombre: 'Persona Inventada' },
+      })
+      .expect(422);
   });
 });

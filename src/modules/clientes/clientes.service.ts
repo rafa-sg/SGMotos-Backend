@@ -2,13 +2,19 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { alcance, type UsuarioSesion } from '../../common/sesion.js';
 import { aPagina, type PaginaDto } from '../../common/validacion.js';
 import { Prisma, type Cliente } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
-import type { DatosClienteDto, EditarClienteDto } from './clientes.dto.js';
+import { sucursalParaCrear } from '../sucursales/sucursal-para-crear.js';
+import type {
+  CrearClienteDto,
+  DatosClienteDto,
+  EditarClienteDto,
+} from './clientes.dto.js';
 
 export const buscarCliente = (texto: string): Prisma.ClienteWhereInput => ({
   OR: [
@@ -38,7 +44,27 @@ export class ClientesService {
     return { datos, total };
   }
 
-  /** Se llama dentro de la transacción que crea la cotización. */
+  async obtener(usuario: UsuarioSesion, id: number) {
+    const cliente = await this.prisma.cliente.findFirst({
+      where: { id, ...alcance(usuario) },
+    });
+    if (!cliente) throw new NotFoundException('Cliente no encontrado');
+    return cliente;
+  }
+
+  registrar(usuario: UsuarioSesion, dto: CrearClienteDto) {
+    const { sucursalId, ...datos } = dto;
+    return this.prisma.$transaction(async (tx) =>
+      this.crear(
+        tx,
+        usuario,
+        await sucursalParaCrear(tx, usuario, sucursalId),
+        datos,
+      ),
+    );
+  }
+
+  /** También la usa la cotización, dentro de su propia transacción. */
   async crear(
     tx: Prisma.TransactionClient,
     usuario: UsuarioSesion,
@@ -61,8 +87,14 @@ export class ClientesService {
     return this.prisma.$transaction(async (tx) => {
       const actual = await tx.cliente.findFirst({
         where: { id, ...alcance(usuario) },
+        include: { _count: { select: { contratos: true } } },
       });
       if (!actual) throw new NotFoundException('Cliente no encontrado');
+      if (datos.dui === null && actual._count.contratos > 0) {
+        throw new UnprocessableEntityException(
+          'No se puede quitar el DUI de un cliente con contrato',
+        );
+      }
       const cliente = await this.sinDuiRepetido(() =>
         tx.cliente.update({ where: { id }, data: datos }),
       );

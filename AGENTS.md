@@ -1,5 +1,18 @@
 # AGENTS.md
 
+## SGMotos: reglas sin confirmar
+
+Hay reglas del negocio que el cliente todavía no confirma. Antes de programar, abre el documento de la fase que corresponda en `docs/por-confirmar/` y sigue sus «Instrucciones para la IA»:
+
+- Interés, tasa, mora y gastos: `1-acordar-las-reglas.md`
+- Usuarios, permisos y sucursales: `2-armar-la-base.md`
+- Cotizaciones, clientes, motos, planes y contratos: `3-cotizar-y-contratar.md`
+- Cobros, reportes y facturación: `4-cobrar-y-facturar.md`
+- Pruebas y correcciones: `5-probar-y-corregir.md`
+- Servidor, migración de datos y usuarios reales: `6-subir-al-servidor.md`
+
+Si la tarea depende de un punto sin marcar, díselo a la persona y pregunta. No supongas la respuesta.
+
 ## NestJS
 
 This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.

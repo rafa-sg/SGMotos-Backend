@@ -178,6 +178,40 @@ export class ContratosService {
     });
   }
 
+  anular(usuario: UsuarioSesion, id: number, motivo: string): Promise<void> {
+    return this.prisma.$transaction(async (tx) => {
+      // El mismo bloqueo que usa el cobro: no se cobra y anula a la vez.
+      await tx.$queryRaw`SELECT id FROM contratos WHERE id = ${id} FOR UPDATE`;
+      const contrato = await tx.contrato.findFirst({
+        where: { id, ...alcance(usuario) },
+      });
+      if (!contrato) throw new NotFoundException('Contrato no encontrado');
+      if (contrato.estado !== 'FIRMADO') {
+        throw new ConflictException('Solo se anulan contratos firmados');
+      }
+      await tx.contrato.update({
+        where: { id },
+        data: {
+          estado: 'ANULADO',
+          motivoAnulacion: motivo,
+          anuladoPorId: usuario.id,
+          anuladoEn: new Date(),
+        },
+      });
+      await tx.moto.update({
+        where: { id: contrato.motoId },
+        data: { estado: 'DISPONIBLE' },
+      });
+      await registrarAuditoria(tx, usuario, {
+        accion: 'contratos.anular',
+        entidad: 'contrato',
+        entidadId: id,
+        sucursalId: contrato.sucursalId,
+        detalle: { motivo },
+      });
+    });
+  }
+
   private validarFecha(texto: string, minima: Date): Date {
     const fecha = new Date(texto);
     if (Number.isNaN(fecha.getTime()) || fechaATexto(fecha) !== texto) {
