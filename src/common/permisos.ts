@@ -15,6 +15,7 @@ export const PERMISOS = [
   'pagos.ver',
   'pagos.registrar',
   'pagos.anular',
+  'reportes.ver',
 ] as const;
 
 export type CodigoPermiso = (typeof PERMISOS)[number];

@@ -65,6 +65,9 @@ Código relacionado: `src/modules/pagos/`, `reportes/` y `facturas/`.
 - [ ] **En los reportes, ¿dónde van la mora y los $35 de gastos?**
   - Hoy el sistema: guarda la mora aparte del capital y del interés. Los gastos son parte del capital financiado.
   - Respuesta:
+- [ ] **¿La prima debe sumarse en el reporte de cobros?**
+  - Hoy el sistema: no. Sale en el reporte de ventas.
+  - Respuesta:
 
 ## Verificar en el equipo
 

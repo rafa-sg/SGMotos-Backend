@@ -46,20 +46,20 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 
 ## Cotizaciones y planes
 
-| N.º | Regla                                                                               | Estado      | Hecha               |
-| --- | ----------------------------------------------------------------------------------- | ----------- | ------------------- |
-| C1  | El cotizador muestra juntas las cuotas de 4 a 24 meses y el plan de 3 meses.        | Confirmada  | Sí                  |
-| C2  | El administrador configura tasas, plazos y prima mínima.                            | Confirmada  | Sí                  |
-| C3  | El plan de 3 meses tiene tasa 0 y no aparece como intereses en los reportes.        | Confirmada  | Faltan los reportes |
-| C4  | La tasa es 3 % mensual de 4 a 24 meses.                                             | Comprobada  | Sí                  |
-| C5  | El interés es fijo: tasa × monto financiado, igual en todas las cuotas.             | Comprobada  | Sí                  |
-| C6  | Los gastos son $35 y se restan de la prima: financiado = precio − (prima − gastos). | Comprobada  | Sí                  |
-| C7  | El plan de 3 meses también paga los gastos.                                         | Provisional | Sí                  |
-| C8  | Cualquier vendedor puede marcar «Sin gastos».                                       | Provisional | Sí                  |
-| C9  | La prima mínima es el 10 % del precio. **Es un valor inventado.**                   | Provisional | Sí                  |
-| C10 | El vendedor no cambia el precio de la moto al cotizar.                              | Provisional | Sí                  |
-| C11 | La cotización no vence. Si cambian el precio o las condiciones, se hace otra.       | Provisional | Sí                  |
-| C12 | Solo el administrador elimina cotizaciones.                                         | Provisional | Sí                  |
+| N.º | Regla                                                                               | Estado      | Hecha |
+| --- | ----------------------------------------------------------------------------------- | ----------- | ----- |
+| C1  | El cotizador muestra juntas las cuotas de 4 a 24 meses y el plan de 3 meses.        | Confirmada  | Sí    |
+| C2  | El administrador configura tasas, plazos y prima mínima.                            | Confirmada  | Sí    |
+| C3  | El plan de 3 meses tiene tasa 0 y no aparece como intereses en los reportes.        | Confirmada  | Sí    |
+| C4  | La tasa es 3 % mensual de 4 a 24 meses.                                             | Comprobada  | Sí    |
+| C5  | El interés es fijo: tasa × monto financiado, igual en todas las cuotas.             | Comprobada  | Sí    |
+| C6  | Los gastos son $35 y se restan de la prima: financiado = precio − (prima − gastos). | Comprobada  | Sí    |
+| C7  | El plan de 3 meses también paga los gastos.                                         | Provisional | Sí    |
+| C8  | Cualquier vendedor puede marcar «Sin gastos».                                       | Provisional | Sí    |
+| C9  | La prima mínima es el 10 % del precio. **Es un valor inventado.**                   | Provisional | Sí    |
+| C10 | El vendedor no cambia el precio de la moto al cotizar.                              | Provisional | Sí    |
+| C11 | La cotización no vence. Si cambian el precio o las condiciones, se hace otra.       | Provisional | Sí    |
+| C12 | Solo el administrador elimina cotizaciones.                                         | Provisional | Sí    |
 
 Ejemplo de C5: $700 a 18 meses son $38.89 de capital + $21.00 de interés = $59.89 al mes.
 La última cuota ajusta los centavos del redondeo.
@@ -110,16 +110,19 @@ La última cuota ajusta los centavos del redondeo.
 
 ## Reportes
 
-| N.º | Regla                                                                                     | Estado      | Hecha |
-| --- | ----------------------------------------------------------------------------------------- | ----------- | ----- |
-| R1  | Hay reportes de ventas, cobros y cuotas vencidas, por sucursal y fecha.                   | Confirmada  | No    |
-| R2  | El capital y el interés van separados.                                                    | Confirmada  | No    |
-| R3  | La mora va en su propia columna. Los $35 de gastos son parte del capital.                 | Provisional | No    |
-| R4  | Las ventas se cuentan por fecha de firma, sin los contratos anulados.                     | Provisional | No    |
-| R5  | Los cobros se cuentan por fecha de pago, sin los pagos anulados.                          | Provisional | No    |
-| R6  | Los cobros de un contrato anulado sí se cuentan, porque el dinero entró.                  | Provisional | No    |
-| R7  | Una cuota está vencida desde el día siguiente a su fecha, aunque la mora empiece después. | Provisional | No    |
-| R8  | El vendedor ve solo los reportes de su sucursal.                                          | Provisional | No    |
+| N.º | Regla                                                                                                                                               | Estado      | Hecha |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| R1  | Hay reportes de ventas, cobros y cuotas vencidas, por sucursal y fecha.                                                                             | Confirmada  | Sí    |
+| R2  | El capital y el interés van separados.                                                                                                              | Confirmada  | Sí    |
+| R3  | La mora va en su propia columna. Los $35 de gastos son parte del capital.                                                                           | Provisional | Sí    |
+| R4  | Las ventas se cuentan por fecha de firma, sin los contratos anulados.                                                                               | Provisional | Sí    |
+| R5  | Los cobros se cuentan por fecha de pago, sin los pagos anulados.                                                                                    | Provisional | Sí    |
+| R6  | Los cobros de un contrato anulado sí se cuentan, porque el dinero entró.                                                                            | Provisional | Sí    |
+| R7  | Una cuota está vencida desde el día siguiente a su fecha, aunque la mora empiece después. En el contrato, la que vence hoy ya cuenta como exigible. | Provisional | Sí    |
+| R8  | El vendedor ve solo los reportes de su sucursal.                                                                                                    | Provisional | Sí    |
+| R9  | La prima sale en ventas, no en cobros. Los cobros solo suman pagos de cuotas.                                                                       | Provisional | Sí    |
+| R10 | El interés de las ventas es el pactado; el de los cobros es el que ya se pagó.                                                                      | Provisional | Sí    |
+| R11 | Las cuotas vencidas se calculan al día de hoy, no a una fecha pasada.                                                                               | Provisional | Sí    |
 
 ## Sin regla
 
@@ -135,7 +138,8 @@ Las preguntas completas están en [`docs/por-confirmar/`](docs/por-confirmar/).
 
 ## Cambios
 
-| Fecha      | Regla   | Cambio y motivo                                                                                    |
-| ---------- | ------- | -------------------------------------------------------------------------------------------------- |
-| 2026-12-16 | Todas   | Primera versión.                                                                                   |
-| 2026-12-16 | A1 a A8 | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente. |
+| Fecha      | Regla    | Cambio y motivo                                                                                    |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------- |
+| 2026-12-16 | Todas    | Primera versión.                                                                                   |
+| 2026-12-16 | A1 a A8  | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente. |
+| 2026-12-16 | R1 a R11 | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                 |

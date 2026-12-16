@@ -4,7 +4,13 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
-import { fechaATexto, hoy, sumarMeses } from '../src/common/fechas.js';
+import {
+  fechaATexto,
+  hoy,
+  inicioDelDia,
+  sumarDias,
+  sumarMeses,
+} from '../src/common/fechas.js';
 import {
   PERMISOS,
   PERMISOS_VENDEDOR,
@@ -17,6 +23,11 @@ import type {
   CuotaRespuesta,
 } from '../src/modules/contratos/contratos.dto.js';
 import type { OpcionCuota } from '../src/modules/cotizaciones/cotizaciones.dto.js';
+import type {
+  ReporteCobros,
+  ReporteVencidas,
+  ReporteVentas,
+} from '../src/modules/reportes/reportes.dto.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 const CLAVE = 'clave-solo-de-prueba';
@@ -773,6 +784,183 @@ describe('anular pagos', () => {
     const pagoId = idDe(await cobrar(vendedor1, id, '50.00').expect(201));
     await admin.post(`/contratos/${id}/anular`).send({ motivo }).expect(200);
     await anular(admin, pagoId).expect(409);
+  });
+});
+
+describe('reportes', () => {
+  const motivo = 'Motivo de prueba';
+  // Cada prueba usa un año propio, lejos de los datos de las demás.
+  const pedir = async <T>(
+    agente: Agente,
+    reporte: string,
+    filtro: object,
+    estado = 200,
+  ) =>
+    (await agente.get(`/reportes/${reporte}`).query(filtro).expect(estado))
+      .body as T;
+
+  const mover = (id: number, fecha: string) =>
+    prisma.contrato.update({
+      where: { id },
+      data: { fechaFirma: new Date(fecha) },
+    });
+
+  it('ventas: separa capital e interés, sin anulados ni otras fechas', async () => {
+    const rango = { desde: '2001-03-01', hasta: '2001-03-31' };
+    const credito = await firmar(4);
+    const sinIntereses = await firmar(3);
+    const anulado = await firmar(4);
+    const fuera = await firmar(4);
+    await mover(credito.id, rango.desde);
+    await mover(sinIntereses.id, rango.hasta);
+    await mover(anulado.id, '2001-03-15');
+    await mover(fuera.id, '2001-04-01');
+    await admin
+      .post(`/contratos/${anulado.id}/anular`)
+      .send({ motivo })
+      .expect(200);
+
+    const r = await pedir<ReporteVentas>(vendedor1, 'ventas', rango);
+    const total = {
+      cantidad: 2,
+      precio: '2000.00',
+      prima: '200.00',
+      gastos: '70.00',
+      capital: '1870.00',
+      interes: '112.20',
+    };
+    expect(r.total).toEqual(total);
+    expect(r.porSucursal).toEqual([
+      { ...total, sucursalId: sucursales[0], sucursal: `Uno ${corrida}` },
+    ]);
+    expect(r.detalle).toMatchObject([
+      { contratoId: credito.id, interes: '112.20', vendedor: 'vendedor1' },
+      { contratoId: sinIntereses.id, interes: '0.00', plazoMeses: 3 },
+    ]);
+  });
+
+  it('cobros: usa el día de El Salvador, cuenta contratos anulados y omite pagos anulados', async () => {
+    const dia = '2002-05-10';
+    const inicio = inicioDelDia(new Date(dia)).getTime();
+    const fin = inicioDelDia(new Date('2002-05-11')).getTime();
+    const { id, cuotas } = await firmar();
+    await prisma.cuota.update({
+      where: { id: cuotas[0].id },
+      data: { fechaVencimiento: sumarMeses(hoy(), -2) },
+    });
+    const pagar = async (monto: string, instante: number) => {
+      const r = await cobrar(vendedor1, id, monto).expect(201);
+      const pagoId = (r.body as { id: number }).id;
+      await prisma.pago.update({
+        where: { id: pagoId },
+        data: { creadoEn: new Date(instante) },
+      });
+      return pagoId;
+    };
+    await pagar('1.00', inicio - 1);
+    const primero = await pagar('50.00', inicio);
+    const ultimo = await pagar('20.00', fin - 1);
+    await pagar('2.00', fin);
+    const anulado = await pagar('3.00', inicio);
+    await admin.post(`/pagos/${anulado}/anular`).send({ motivo }).expect(200);
+    await admin.post(`/contratos/${id}/anular`).send({ motivo }).expect(200);
+
+    const r = await pedir<ReporteCobros>(vendedor1, 'cobros', {
+      desde: dia,
+      hasta: dia,
+    });
+    expect(r.detalle.map((d) => d.pagoId)).toEqual([primero, ultimo]);
+    // De los 71 pagados: 11.69 de mora, 28.05 de interés y el resto capital.
+    // El primer dólar, de otro día, cubrió mora.
+    expect(r.total).toEqual({
+      cantidad: 2,
+      mora: '10.69',
+      interes: '28.05',
+      capital: '31.26',
+      total: '70.00',
+    });
+  });
+
+  it('cuotas vencidas: solo lo que falta, desde el día siguiente al vencimiento', async () => {
+    const { id, cuotas } = await firmar(6);
+    const vence = (n: number, fechaVencimiento: Date) =>
+      prisma.cuota.update({
+        where: { id: cuotas[n].id },
+        data: { fechaVencimiento },
+      });
+    const rango = { desde: '2003-01-01', hasta: '2003-12-31' };
+    await vence(0, new Date('2003-01-01'));
+    await vence(1, new Date('2003-12-31'));
+    await vence(2, new Date('2004-01-01'));
+    await vence(3, sumarDias(hoy(), -1));
+    await vence(4, hoy());
+    // Paga completa la primera cuota.
+    const primera = (await ver(id)).cuotas[0].totalPendiente;
+    await cobrar(vendedor1, id, primera).expect(201);
+
+    const delAnio = await pedir<ReporteVencidas>(
+      vendedor1,
+      'cuotas-vencidas',
+      rango,
+    );
+    const segunda = (await ver(id)).cuotas[1];
+    expect(delAnio.detalle).toMatchObject([
+      {
+        contratoId: id,
+        cuota: 2,
+        fechaVencimiento: '2003-12-31',
+        capital: segunda.capitalPendiente,
+        interes: segunda.interesPendiente,
+        mora: segunda.moraPendiente,
+        total: segunda.totalPendiente,
+      },
+    ]);
+    expect(Number(segunda.moraPendiente)).toBeGreaterThan(0);
+
+    const todas = await pedir<ReporteVencidas>(
+      vendedor1,
+      'cuotas-vencidas',
+      {},
+    );
+    const propias = todas.detalle.filter((d) => d.contratoId === id);
+    expect(propias.map((d) => d.cuota)).toEqual([2, 3, 4]);
+    expect(propias[2].diasVencida).toBe(1);
+
+    await admin.post(`/contratos/${id}/anular`).send({ motivo }).expect(200);
+    expect(
+      (await pedir<ReporteVencidas>(vendedor1, 'cuotas-vencidas', rango)).total
+        .cantidad,
+    ).toBe(0);
+  });
+
+  it('cada quien ve sus sucursales y los filtros se validan', async () => {
+    const rango = { desde: '2005-01-01', hasta: '2005-12-31' };
+    const { id } = await firmar();
+    await mover(id, '2005-06-01');
+    const otra = { ...rango, sucursalId: sucursales[0] };
+
+    for (const reporte of ['ventas', 'cobros', 'cuotas-vencidas']) {
+      const r = await pedir<ReporteVentas>(vendedor2, reporte, rango);
+      expect(r).toMatchObject({ total: { cantidad: 0 }, detalle: [] });
+      await pedir(vendedor2, reporte, otra, 403);
+      await pedir(soloLectura, reporte, rango, 403);
+    }
+    expect(
+      (await pedir<ReporteVentas>(admin, 'ventas', otra)).detalle,
+    ).toMatchObject([{ contratoId: id }]);
+    expect(
+      (
+        await pedir<ReporteVentas>(admin, 'ventas', {
+          ...rango,
+          sucursalId: sucursales[1],
+        })
+      ).total.cantidad,
+    ).toBe(0);
+
+    await pedir(admin, 'ventas', {}, 400);
+    await pedir(admin, 'ventas', { ...rango, desde: '2005-02-30' }, 400);
+    await pedir(admin, 'ventas', { ...rango, desde: '2006-01-01' }, 400);
+    await pedir(admin, 'ventas', { ...rango, desde: '2004-12-01' }, 400);
   });
 });
 
