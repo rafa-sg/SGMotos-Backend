@@ -6,9 +6,11 @@ import {
   Post,
   Req,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 import {
   Publico,
@@ -37,10 +39,11 @@ export class AuthController {
     };
   }
 
-  /** Inicia sesión y deja la cookie httpOnly */
+  /** Inicia sesión y deja la cookie httpOnly. Con demasiados intentos responde 429 */
   @Post('login')
   @HttpCode(200)
   @Publico()
+  @UseGuards(ThrottlerGuard)
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) respuesta: Response,

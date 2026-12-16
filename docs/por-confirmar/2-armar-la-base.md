@@ -40,4 +40,5 @@ Código relacionado: `src/modules/auth/`, `src/common/permisos.ts` y `src/common
 - [ ] Rafael: confirmar si `SGMotos-Backend` es público en GitHub y hacerlo privado.
 - [ ] Rafael y Andrés: indicar en qué dirección corre el frontend (`CORS_ORIGIN`). Hoy es `http://localhost:3000`.
 - [ ] Josué: usar el mismo dominio principal para la web y la API, porque el login usa cookies.
-- [ ] Rodrigo: limitar los intentos de login antes de publicar. Todavía no hay límite.
+- [x] Rodrigo: limitar los intentos de login antes de publicar. Hecho el 2026-12-16 (regla G10).
+- [ ] Rafael y Andrés: mostrar en la pantalla de login el mensaje que llega con el error 429.

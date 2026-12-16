@@ -1,5 +1,6 @@
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { COOKIE_SESION } from './modules/auth/acceso.guard.js';
@@ -7,6 +8,9 @@ import { COOKIE_SESION } from './modules/auth/acceso.guard.js';
 /** Lo comparten el servidor y las pruebas. */
 export function configurarApp(app: INestApplication) {
   const config = app.get(ConfigService);
+  // Sin esto, detrás de un proxy todos parecen la misma conexión.
+  const proxy = config.get<string>('PROXY_CONFIABLE');
+  if (proxy) (app as NestExpressApplication).set('trust proxy', proxy);
   app.use(cookieParser());
   app.enableCors({
     origin: config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),

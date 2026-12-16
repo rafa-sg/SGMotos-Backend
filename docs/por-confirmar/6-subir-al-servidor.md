@@ -37,5 +37,6 @@ Código relacionado: `prisma/migrations/`, `docker-compose.yml` y `.env.example`
 
 - [ ] Josué: copias de seguridad diarias, y probar que se pueden restaurar.
 - [ ] Josué: usar HTTPS y `NODE_ENV=production`. Sin eso, la cookie de sesión no queda protegida.
+- [ ] Josué: definir `PROXY_CONFIABLE` si la API queda detrás de un proxy como Nginx. Sin eso, todas las sucursales comparten un mismo límite de login.
 - [ ] Rodrigo: crear los usuarios reales con contraseñas propias, sin los datos inventados.
 - [ ] Rodrigo: si se pasan contratos, revisar los DUI repetidos o incompletos del sistema anterior.

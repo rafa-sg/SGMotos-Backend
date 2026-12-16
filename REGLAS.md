@@ -21,17 +21,18 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 
 ## Generales
 
-| N.º | Regla                                                               | Estado      | Hecha |
-| --- | ------------------------------------------------------------------- | ----------- | ----- |
-| G1  | El dinero se calcula solo en el backend, con decimales exactos.     | Confirmada  | Sí    |
-| G2  | Se redondea a centavos; el medio centavo sube.                      | Comprobada  | Sí    |
-| G3  | Los permisos y la sucursal se validan en la API.                    | Confirmada  | Sí    |
-| G4  | Cada vendedor ve solo su sucursal. El administrador ve todas.       | Confirmada  | Sí    |
-| G5  | Hay dos roles: Administrador y Vendedor. El vendedor también cobra. | Provisional | Sí    |
-| G6  | Cada vendedor pertenece a una sola sucursal.                        | Provisional | Sí    |
-| G7  | La sesión dura 12 horas.                                            | Provisional | Sí    |
-| G8  | Las fechas usan la hora de El Salvador.                             | Provisional | Sí    |
-| G9  | La auditoría guarda quién creó, firmó, cobró o anuló.               | Confirmada  | Sí    |
+| N.º | Regla                                                                                                                                        | Estado      | Hecha |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| G1  | El dinero se calcula solo en el backend, con decimales exactos.                                                                              | Confirmada  | Sí    |
+| G2  | Se redondea a centavos; el medio centavo sube.                                                                                               | Comprobada  | Sí    |
+| G3  | Los permisos y la sucursal se validan en la API.                                                                                             | Confirmada  | Sí    |
+| G4  | Cada vendedor ve solo su sucursal. El administrador ve todas.                                                                                | Confirmada  | Sí    |
+| G5  | Hay dos roles: Administrador y Vendedor. El vendedor también cobra.                                                                          | Provisional | Sí    |
+| G6  | Cada vendedor pertenece a una sola sucursal.                                                                                                 | Provisional | Sí    |
+| G7  | La sesión dura 12 horas.                                                                                                                     | Provisional | Sí    |
+| G8  | Las fechas usan la hora de El Salvador.                                                                                                      | Provisional | Sí    |
+| G9  | La auditoría guarda quién creó, firmó, cobró o anuló.                                                                                        | Confirmada  | Sí    |
+| G10 | Tras 10 intentos de login con un usuario, o 30 desde la misma conexión, en 15 minutos, se bloquea 15 minutos. Cuentan también los correctos. | Provisional | Sí    |
 
 ## Clientes y motos
 
@@ -143,3 +144,4 @@ Las preguntas completas están en [`docs/por-confirmar/`](docs/por-confirmar/).
 | 2026-12-16 | Todas    | Primera versión.                                                                                   |
 | 2026-12-16 | A1 a A8  | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente. |
 | 2026-12-16 | R1 a R11 | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                 |
+| 2026-12-16 | G10      | Se agregó el límite de intentos de login.                                                          |
