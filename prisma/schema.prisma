@@ -78,14 +78,15 @@ model Usuario {
   activo     Boolean  @default(true)
   creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  rol          Rol          @relation(fields: [rolId], references: [id])
-  sucursal     Sucursal?    @relation(fields: [sucursalId], references: [id])
-  sesiones     Sesion[]
-  cotizaciones Cotizacion[]
-  contratos    Contrato[]   @relation("vendedor")
-  anulados     Contrato[]   @relation("anuladoPor")
-  pagos        Pago[]
-  auditoria    Auditoria[]
+  rol           Rol          @relation(fields: [rolId], references: [id])
+  sucursal      Sucursal?    @relation(fields: [sucursalId], references: [id])
+  sesiones      Sesion[]
+  cotizaciones  Cotizacion[]
+  contratos     Contrato[]   @relation("vendedor")
+  anulados      Contrato[]   @relation("anuladoPor")
+  pagos         Pago[]       @relation("cajero")
+  pagosAnulados Pago[]       @relation("pagoAnuladoPor")
+  auditoria     Auditoria[]
 
   @@map("usuarios")
 }
@@ -252,26 +253,30 @@ model Cuota {
 }
 
 model Pago {
-  id                Int      @id @default(autoincrement())
-  contratoId        Int      @map("contrato_id")
-  sucursalId        Int      @map("sucursal_id")
-  usuarioId         Int      @map("usuario_id")
+  id                Int       @id @default(autoincrement())
+  contratoId        Int       @map("contrato_id")
+  sucursalId        Int       @map("sucursal_id")
+  usuarioId         Int       @map("usuario_id")
   /// La genera el frontend por cada cobro. Repetirla no cobra dos veces.
-  claveIdempotencia String   @unique @map("clave_idempotencia") @db.Uuid
-  monto             Decimal  @db.Decimal(12, 2)
-  capital           Decimal  @db.Decimal(12, 2)
-  interes           Decimal  @db.Decimal(12, 2)
-  mora              Decimal  @db.Decimal(12, 2)
-  recibido          Decimal  @db.Decimal(12, 2)
-  cambio            Decimal  @db.Decimal(12, 2)
-  capitalRestante   Decimal  @map("capital_restante") @db.Decimal(12, 2)
-  comentario        String?  @db.VarChar(500)
-  creadoEn          DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  claveIdempotencia String    @unique @map("clave_idempotencia") @db.Uuid
+  monto             Decimal   @db.Decimal(12, 2)
+  capital           Decimal   @db.Decimal(12, 2)
+  interes           Decimal   @db.Decimal(12, 2)
+  mora              Decimal   @db.Decimal(12, 2)
+  recibido          Decimal   @db.Decimal(12, 2)
+  cambio            Decimal   @db.Decimal(12, 2)
+  capitalRestante   Decimal   @map("capital_restante") @db.Decimal(12, 2)
+  comentario        String?   @db.VarChar(500)
+  motivoAnulacion   String?   @map("motivo_anulacion") @db.VarChar(500)
+  anuladoPorId      Int?      @map("anulado_por_id")
+  anuladoEn         DateTime? @map("anulado_en") @db.Timestamptz(3)
+  creadoEn          DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  contrato Contrato    @relation(fields: [contratoId], references: [id])
-  sucursal Sucursal    @relation(fields: [sucursalId], references: [id])
-  usuario  Usuario     @relation(fields: [usuarioId], references: [id])
-  cuotas   PagoCuota[]
+  contrato   Contrato    @relation(fields: [contratoId], references: [id])
+  sucursal   Sucursal    @relation(fields: [sucursalId], references: [id])
+  usuario    Usuario     @relation("cajero", fields: [usuarioId], references: [id])
+  anuladoPor Usuario?    @relation("pagoAnuladoPor", fields: [anuladoPorId], references: [id])
+  cuotas     PagoCuota[]
 
   @@index([contratoId])
   @@index([sucursalId, creadoEn])

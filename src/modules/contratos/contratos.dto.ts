@@ -1,13 +1,8 @@
-import {
-  IsEnum,
-  IsOptional,
-  IsString,
-  MaxLength,
-  MinLength,
-} from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
+import { aAnulacion, AnulacionRespuesta } from '../../common/anulacion.dto.js';
 import { aTexto, CERO, sumar } from '../../common/dinero.js';
 import { fechaATexto, hoy } from '../../common/fechas.js';
-import { PaginaDto, Recortar } from '../../common/validacion.js';
+import { PaginaDto } from '../../common/validacion.js';
 import { EstadoContrato, type Prisma } from '../../generated/prisma/client.js';
 import { aCliente, ClienteRespuesta } from '../clientes/clientes.dto.js';
 import { aMoto, MotoRespuesta } from '../motos/motos.dto.js';
@@ -17,20 +12,6 @@ export class BuscarContratosDto extends PaginaDto {
   @IsOptional()
   @IsEnum(EstadoContrato)
   estado?: EstadoContrato;
-}
-
-export class AnularContratoDto {
-  @Recortar()
-  @IsString()
-  @MinLength(5)
-  @MaxLength(500)
-  motivo: string;
-}
-
-export class AnulacionRespuesta {
-  motivo: string;
-  usuario: string;
-  fecha: Date;
 }
 
 export class ContratoResumen {
@@ -143,14 +124,7 @@ export function aContrato(
     interesVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.interes))),
     exigibleHoy: aTexto(sumar(vencidas.map((x) => x.total))),
     totalPendiente: aTexto(sumar(porCobrar.map((x) => x.total))),
-    anulacion:
-      c.anuladoEn && c.anuladoPor && c.motivoAnulacion
-        ? {
-            motivo: c.motivoAnulacion,
-            usuario: c.anuladoPor.nombre,
-            fecha: c.anuladoEn,
-          }
-        : null,
+    anulacion: aAnulacion(c),
     cuotas: cuotas.map(({ cuota, pendiente, total, pagada }) => ({
       id: cuota.id,
       numero: cuota.numero,

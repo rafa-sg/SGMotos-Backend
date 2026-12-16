@@ -14,6 +14,7 @@ export const PERMISOS = [
   'contratos.anular',
   'pagos.ver',
   'pagos.registrar',
+  'pagos.anular',
 ] as const;
 
 export type CodigoPermiso = (typeof PERMISOS)[number];
@@ -23,6 +24,7 @@ const SOLO_ADMINISTRADOR: readonly CodigoPermiso[] = [
   'planes.editar',
   'cotizaciones.eliminar',
   'contratos.anular',
+  'pagos.anular',
 ];
 
 export const PERMISOS_VENDEDOR = PERMISOS.filter(

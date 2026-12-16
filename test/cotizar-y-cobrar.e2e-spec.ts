@@ -693,6 +693,89 @@ describe('anular contratos', () => {
   });
 });
 
+describe('anular pagos', () => {
+  const motivo = 'Motivo de prueba';
+  const anular = (agente: Agente, pagoId: number) =>
+    agente.post(`/pagos/${pagoId}/anular`).send({ motivo });
+  const idDe = (r: { body: unknown }) => (r.body as { id: number }).id;
+
+  it('solo el administrador, con motivo, y el saldo vuelve a ser el de antes', async () => {
+    const { id, cuotas } = await firmar();
+    await prisma.cuota.update({
+      where: { id: cuotas[0].id },
+      data: { fechaVencimiento: sumarMeses(hoy(), -2) },
+    });
+    await cobrar(vendedor1, id, '5.00').expect(201);
+    const antes = await ver(id);
+
+    // Cubre mora, interés y capital de la primera y parte de la segunda.
+    const clave = { claveIdempotencia: randomUUID() };
+    const cobro = await cobrar(vendedor1, id, '300.00', clave).expect(201);
+    const pagoId = idDe(cobro);
+    await anular(vendedor1, pagoId).expect(403);
+    await admin.post(`/pagos/${pagoId}/anular`).send({}).expect(400);
+
+    const r = await anular(admin, pagoId).expect(200);
+    expect(r.body).toMatchObject({
+      id: pagoId,
+      monto: '300.00',
+      anulacion: { motivo, usuario: 'admin' },
+    });
+    expect(await ver(id)).toEqual(antes);
+
+    // El pago no se borra, y reintentar su cobro no lo revive.
+    const historial = await vendedor1.get(`/contratos/${id}/pagos`).expect(200);
+    expect(historial.body).toMatchObject([
+      { id: pagoId, anulacion: { motivo } },
+      { anulacion: null },
+    ]);
+    await cobrar(vendedor1, id, '300.00', clave).expect(409);
+    await anular(admin, pagoId).expect(409);
+    expect(await ver(id)).toEqual(antes);
+    expect(
+      await prisma.auditoria.count({
+        where: { accion: 'pagos.anular', entidadId: pagoId },
+      }),
+    ).toBe(1);
+  });
+
+  it('se anulan del más reciente al más antiguo y el contrato se reactiva', async () => {
+    const { id, cuotas, totalPendiente } = await firmar();
+    const primero = idDe(
+      await cobrar(vendedor1, id, cuotas[0].monto).expect(201),
+    );
+    const resto = (await ver(id)).totalPendiente;
+    const segundo = idDe(await cobrar(vendedor1, id, resto).expect(201));
+    expect((await ver(id)).estado).toBe('FINALIZADO');
+
+    await anular(admin, primero).expect(409);
+    await anular(admin, segundo).expect(200);
+    expect(await ver(id)).toMatchObject({
+      estado: 'FIRMADO',
+      totalPendiente: resto,
+    });
+    await anular(admin, primero).expect(200);
+    expect((await ver(id)).totalPendiente).toBe(totalPendiente);
+    await cobrar(vendedor1, id, totalPendiente).expect(201);
+    expect((await ver(id)).estado).toBe('FINALIZADO');
+  });
+
+  it('dos anulaciones a la vez corrigen el saldo una sola vez', async () => {
+    const { id, totalPendiente } = await firmar();
+    const pagoId = idDe(await cobrar(vendedor1, id, '50.00').expect(201));
+    const r = await Promise.all([1, 2].map(() => anular(admin, pagoId)));
+    expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
+    expect((await ver(id)).totalPendiente).toBe(totalPendiente);
+  });
+
+  it('no anula pagos de un contrato anulado', async () => {
+    const { id } = await firmar();
+    const pagoId = idDe(await cobrar(vendedor1, id, '50.00').expect(201));
+    await admin.post(`/contratos/${id}/anular`).send({ motivo }).expect(200);
+    await anular(admin, pagoId).expect(409);
+  });
+});
+
 describe('planes', () => {
   it('el administrador los cambia sin afectar los contratos firmados', async () => {
     const datos = {

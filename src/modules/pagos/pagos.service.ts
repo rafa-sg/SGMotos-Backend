@@ -82,6 +82,75 @@ export class PagosService {
     return pago;
   }
 
+  anular(usuario: UsuarioSesion, id: number, motivo: string) {
+    return this.prisma.$transaction(async (tx) => {
+      // El mismo bloqueo que usa el cobro: el saldo cambia de uno en uno.
+      await tx.$queryRaw`
+        SELECT c.id FROM contratos c
+        JOIN pagos p ON p.contrato_id = c.id
+        WHERE p.id = ${id}
+        FOR UPDATE OF c`;
+      const pago = await tx.pago.findFirst({
+        where: { id, ...alcance(usuario) },
+        include: { contrato: true, cuotas: true },
+      });
+      if (!pago) throw new NotFoundException('Pago no encontrado');
+      if (pago.anuladoEn) {
+        throw new ConflictException('El pago ya está anulado');
+      }
+      if (pago.contrato.estado === 'ANULADO') {
+        throw new ConflictException('El contrato está anulado');
+      }
+      // Los pagos posteriores se repartieron contando con este.
+      const ultimo = await tx.pago.findFirst({
+        where: { contratoId: pago.contratoId, anuladoEn: null },
+        orderBy: { id: 'desc' },
+      });
+      if (ultimo && ultimo.id !== id) {
+        throw new ConflictException(
+          `Anula primero el último pago del contrato (n.º ${ultimo.id})`,
+        );
+      }
+
+      for (const a of pago.cuotas) {
+        await tx.cuota.update({
+          where: { id: a.cuotaId },
+          data: {
+            capitalPagado: { decrement: a.capital },
+            interesPagado: { decrement: a.interes },
+            moraPagada: { decrement: a.mora },
+          },
+        });
+      }
+      if (pago.contrato.estado === 'FINALIZADO') {
+        await tx.contrato.update({
+          where: { id: pago.contratoId },
+          data: { estado: 'FIRMADO' },
+        });
+      }
+      await registrarAuditoria(tx, usuario, {
+        accion: 'pagos.anular',
+        entidad: 'pago',
+        entidadId: id,
+        sucursalId: pago.sucursalId,
+        detalle: {
+          contratoId: pago.contratoId,
+          monto: aTexto(pago.monto),
+          motivo,
+        },
+      });
+      return tx.pago.update({
+        where: { id },
+        data: {
+          motivoAnulacion: motivo,
+          anuladoPorId: usuario.id,
+          anuladoEn: new Date(),
+        },
+        include: incluirEnPago,
+      });
+    });
+  }
+
   private async cobrar(
     tx: Prisma.TransactionClient,
     usuario: UsuarioSesion,
@@ -106,6 +175,10 @@ export class PagosService {
     if (previo) {
       if (previo.contratoId !== contratoId || !previo.monto.equals(monto)) {
         throw new ConflictException(CLAVE_USADA);
+      }
+      // Devolverlo haría creer que el cobro sigue vigente.
+      if (previo.anuladoEn) {
+        throw new ConflictException('Ese cobro ya fue anulado');
       }
       return previo;
     }

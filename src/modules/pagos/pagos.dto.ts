@@ -1,4 +1,5 @@
 import { IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { aAnulacion, AnulacionRespuesta } from '../../common/anulacion.dto.js';
 import { aTexto } from '../../common/dinero.js';
 import { EsDinero, Recortar } from '../../common/validacion.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -56,12 +57,15 @@ export class PagoRespuesta {
   /** Capital que quedó pendiente después de este pago */
   capitalRestante: string;
   comentario: string | null;
+  /** Solo en pagos anulados */
+  anulacion: AnulacionRespuesta | null;
   cuotas: AplicacionRespuesta[];
 }
 
 export const incluirEnPago = {
   contrato: { select: { numero: true } },
   usuario: { select: { nombre: true } },
+  anuladoPor: { select: { nombre: true } },
   cuotas: {
     include: { cuota: { select: { numero: true } } },
     orderBy: { cuota: { numero: 'asc' } },
@@ -84,6 +88,7 @@ export const aPago = (
   cambio: aTexto(p.cambio),
   capitalRestante: aTexto(p.capitalRestante),
   comentario: p.comentario,
+  anulacion: aAnulacion(p),
   cuotas: p.cuotas.map((a) => ({
     cuota: a.cuota.numero,
     capital: aTexto(a.capital),

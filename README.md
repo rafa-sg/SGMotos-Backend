@@ -37,6 +37,10 @@ la base sin borrarlos. Solo Rodrigo cambia las tablas, siempre con una migració
 - `prisma/`: esquema y migraciones
 - `test/`: pruebas de la API completa
 
+## Reglas
+
+[`REGLAS.md`](REGLAS.md) reúne las reglas del negocio e indica cuáles son provisionales.
+
 ## Por confirmar
 
 En [`docs/por-confirmar/`](docs/por-confirmar/) están las preguntas para el
