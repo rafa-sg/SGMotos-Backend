@@ -20,14 +20,28 @@ export const PERMISOS = [
 
 export type CodigoPermiso = (typeof PERMISOS)[number];
 
-const SOLO_ADMINISTRADOR: readonly CodigoPermiso[] = [
-  'motos.editar',
+const sin = (
+  permisos: readonly CodigoPermiso[],
+  ...quitar: CodigoPermiso[]
+): readonly CodigoPermiso[] => permisos.filter((p) => !quitar.includes(p));
+
+// El administrador tiene todos. Los demás solo ven su sucursal.
+export const PERMISOS_GERENTE = sin(
+  PERMISOS,
   'planes.editar',
-  'cotizaciones.eliminar',
   'contratos.anular',
   'pagos.anular',
-];
-
-export const PERMISOS_VENDEDOR = PERMISOS.filter(
-  (p) => !SOLO_ADMINISTRADOR.includes(p),
 );
+
+export const PERMISOS_VENDEDOR = sin(
+  PERMISOS_GERENTE,
+  'motos.editar',
+  'cotizaciones.eliminar',
+);
+
+export const PERMISOS_CAJERO: readonly CodigoPermiso[] = [
+  'clientes.ver',
+  'contratos.ver',
+  'pagos.ver',
+  'pagos.registrar',
+];

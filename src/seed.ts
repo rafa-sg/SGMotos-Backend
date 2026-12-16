@@ -3,6 +3,8 @@ import { existsSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
 import {
   PERMISOS,
+  PERMISOS_CAJERO,
+  PERMISOS_GERENTE,
   PERMISOS_VENDEDOR,
   type CodigoPermiso,
 } from './common/permisos.js';
@@ -43,7 +45,9 @@ try {
     skipDuplicates: true,
   });
   const admin = await crearRol('Administrador', true, PERMISOS);
+  const gerente = await crearRol('Gerente', false, PERMISOS_GERENTE);
   const vendedor = await crearRol('Vendedor', false, PERMISOS_VENDEDOR);
+  const cajero = await crearRol('Cajero', false, PERMISOS_CAJERO);
 
   const sucursales: number[] = [];
   for (const nombre of ['Sucursal Uno', 'Sucursal Dos', 'Sucursal Tres']) {
@@ -58,6 +62,18 @@ try {
   const claveHash = await cifrarClave(clave);
   const usuarios = [
     { usuario: 'admin', nombre: 'Admin de Prueba', rolId: admin },
+    {
+      usuario: 'gerente1',
+      nombre: 'Gerente de Prueba',
+      rolId: gerente,
+      sucursalId: sucursales[0],
+    },
+    {
+      usuario: 'cajero1',
+      nombre: 'Cajero de Prueba',
+      rolId: cajero,
+      sucursalId: sucursales[0],
+    },
     ...sucursales.map((sucursalId, i) => ({
       usuario: `vendedor${i + 1}`,
       nombre: `Vendedor de Prueba ${i + 1}`,
@@ -124,7 +140,7 @@ try {
   });
 
   console.log(
-    'Datos inventados listos: admin, vendedor1, vendedor2 y vendedor3',
+    `Datos inventados listos: ${usuarios.map((u) => u.usuario).join(', ')}`,
   );
 } finally {
   await prisma.$disconnect();

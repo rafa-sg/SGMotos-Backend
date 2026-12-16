@@ -35,7 +35,7 @@ Código relacionado: `src/modules/pagos/`, `reportes/` y `facturas/`.
   - Hoy el sistema: todo pago lleva la fecha y hora reales.
   - Respuesta:
 - [ ] **¿Un cliente puede pagar en otra sucursal?** ¿A cuál se le cuenta el cobro?
-  - Hoy el sistema: un vendedor solo cobra contratos de su sucursal.
+  - Hoy el sistema: el gerente, el vendedor y el cajero solo cobran contratos de su sucursal.
   - Respuesta:
 - [ ] **¿Qué formas de pago aceptan?** Efectivo, transferencia, remesa, tarjeta.
   - Hoy el sistema: solo registra efectivo recibido y cambio.

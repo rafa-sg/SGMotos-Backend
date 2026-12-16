@@ -27,23 +27,38 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | G2  | Se redondea a centavos; el medio centavo sube.                                                                                               | Comprobada  | Sí    |
 | G3  | Los permisos y la sucursal se validan en la API.                                                                                             | Confirmada  | Sí    |
 | G4  | Cada vendedor ve solo su sucursal. El administrador ve todas.                                                                                | Confirmada  | Sí    |
-| G5  | Hay dos roles: Administrador y Vendedor. El vendedor también cobra.                                                                          | Provisional | Sí    |
-| G6  | Cada vendedor pertenece a una sola sucursal.                                                                                                 | Provisional | Sí    |
+| G5  | Hay cuatro roles: Administrador, Gerente, Vendedor y Cajero. Sus permisos están en la tabla de abajo.                                        | Provisional | Sí    |
+| G6  | Cada gerente, vendedor o cajero pertenece a una sola sucursal y solo ve esa.                                                                 | Provisional | Sí    |
 | G7  | La sesión dura 12 horas.                                                                                                                     | Provisional | Sí    |
 | G8  | Las fechas usan la hora de El Salvador.                                                                                                      | Provisional | Sí    |
 | G9  | La auditoría guarda quién creó, firmó, cobró o anuló.                                                                                        | Confirmada  | Sí    |
 | G10 | Tras 10 intentos de login con un usuario, o 30 desde la misma conexión, en 15 minutos, se bloquea 15 minutos. Cuentan también los correctos. | Provisional | Sí    |
 
+### Roles (G5)
+
+| Acción                               | Administrador | Gerente | Vendedor | Cajero  |
+| ------------------------------------ | ------------- | ------- | -------- | ------- |
+| Sucursales que ve                    | Todas         | La suya | La suya  | La suya |
+| Ver clientes y contratos             | Sí            | Sí      | Sí       | Sí      |
+| Crear y editar clientes              | Sí            | Sí      | Sí       | No      |
+| Cotizar y firmar contratos           | Sí            | Sí      | Sí       | No      |
+| Registrar cobros                     | Sí            | Sí      | Sí       | Sí      |
+| Ver reportes                         | Sí            | Sí      | Sí       | No      |
+| Registrar motos y cambiar precios    | Sí            | Sí      | No       | No      |
+| Eliminar cotizaciones                | Sí            | Sí      | No       | No      |
+| Cambiar tasas, plazos y prima mínima | Sí            | No      | No       | No      |
+| Anular contratos y pagos             | Sí            | No      | No       | No      |
+
 ## Clientes y motos
 
-| N.º | Regla                                                    | Estado                          | Hecha |
-| --- | -------------------------------------------------------- | ------------------------------- | ----- |
-| M1  | No se repiten el DUI, el chasis ni el motor.             | Confirmada (motor: provisional) | Sí    |
-| M2  | No hay inventario de repuestos, solo una ficha por moto. | Confirmada                      | Sí    |
-| M3  | El cliente pertenece a la sucursal que lo registró.      | Provisional                     | Sí    |
-| M4  | Solo el administrador registra motos y cambia precios.   | Provisional                     | Sí    |
-| M5  | Una moto vendida no se edita.                            | Provisional                     | Sí    |
-| M6  | Las motos no se trasladan entre sucursales.              | Provisional                     | Sí    |
+| N.º | Regla                                                            | Estado                          | Hecha |
+| --- | ---------------------------------------------------------------- | ------------------------------- | ----- |
+| M1  | No se repiten el DUI, el chasis ni el motor.                     | Confirmada (motor: provisional) | Sí    |
+| M2  | No hay inventario de repuestos, solo una ficha por moto.         | Confirmada                      | Sí    |
+| M3  | El cliente pertenece a la sucursal que lo registró.              | Provisional                     | Sí    |
+| M4  | El administrador y el gerente registran motos y cambian precios. | Provisional                     | Sí    |
+| M5  | Una moto vendida no se edita.                                    | Provisional                     | Sí    |
+| M6  | Las motos no se trasladan entre sucursales.                      | Provisional                     | Sí    |
 
 ## Cotizaciones y planes
 
@@ -56,11 +71,11 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | C5  | El interés es fijo: tasa × monto financiado, igual en todas las cuotas.             | Comprobada  | Sí    |
 | C6  | Los gastos son $35 y se restan de la prima: financiado = precio − (prima − gastos). | Comprobada  | Sí    |
 | C7  | El plan de 3 meses también paga los gastos.                                         | Provisional | Sí    |
-| C8  | Cualquier vendedor puede marcar «Sin gastos».                                       | Provisional | Sí    |
+| C8  | Quien cotiza puede marcar «Sin gastos».                                             | Provisional | Sí    |
 | C9  | La prima mínima es el 10 % del precio. **Es un valor inventado.**                   | Provisional | Sí    |
 | C10 | El vendedor no cambia el precio de la moto al cotizar.                              | Provisional | Sí    |
 | C11 | La cotización no vence. Si cambian el precio o las condiciones, se hace otra.       | Provisional | Sí    |
-| C12 | Solo el administrador elimina cotizaciones.                                         | Provisional | Sí    |
+| C12 | El administrador y el gerente eliminan cotizaciones.                                | Provisional | Sí    |
 
 Ejemplo de C5: $700 a 18 meses son $38.89 de capital + $21.00 de interés = $59.89 al mes.
 La última cuota ajusta los centavos del redondeo.
@@ -93,7 +108,7 @@ La última cuota ajusta los centavos del redondeo.
 | P7  | No se cobra más que la deuda.                                                | Provisional | Sí    |
 | P8  | La mora no se rebaja ni se perdona.                                          | Provisional | Sí    |
 | P9  | Cada pago lleva la fecha y hora reales.                                      | Provisional | Sí    |
-| P10 | El vendedor solo cobra contratos de su sucursal.                             | Provisional | Sí    |
+| P10 | El gerente, el vendedor y el cajero solo cobran contratos de su sucursal.    | Provisional | Sí    |
 | P11 | Solo se registra efectivo: lo recibido y el cambio.                          | Provisional | Sí    |
 
 ### Anular un pago
@@ -120,7 +135,7 @@ La última cuota ajusta los centavos del redondeo.
 | R5  | Los cobros se cuentan por fecha de pago, sin los pagos anulados.                                                                                    | Provisional | Sí    |
 | R6  | Los cobros de un contrato anulado sí se cuentan, porque el dinero entró.                                                                            | Provisional | Sí    |
 | R7  | Una cuota está vencida desde el día siguiente a su fecha, aunque la mora empiece después. En el contrato, la que vence hoy ya cuenta como exigible. | Provisional | Sí    |
-| R8  | El vendedor ve solo los reportes de su sucursal.                                                                                                    | Provisional | Sí    |
+| R8  | El gerente y el vendedor ven solo los reportes de su sucursal. El cajero no ve reportes.                                                            | Provisional | Sí    |
 | R9  | La prima sale en ventas, no en cobros. Los cobros solo suman pagos de cuotas.                                                                       | Provisional | Sí    |
 | R10 | El interés de las ventas es el pactado; el de los cobros es el que ya se pagó.                                                                      | Provisional | Sí    |
 | R11 | Las cuotas vencidas se calculan al día de hoy, no a una fecha pasada.                                                                               | Provisional | Sí    |
@@ -139,9 +154,10 @@ Las preguntas completas están en [`docs/por-confirmar/`](docs/por-confirmar/).
 
 ## Cambios
 
-| Fecha      | Regla    | Cambio y motivo                                                                                    |
-| ---------- | -------- | -------------------------------------------------------------------------------------------------- |
-| 2026-12-16 | Todas    | Primera versión.                                                                                   |
-| 2026-12-16 | A1 a A8  | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente. |
-| 2026-12-16 | R1 a R11 | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                 |
-| 2026-12-16 | G10      | Se agregó el límite de intentos de login.                                                          |
+| Fecha      | Regla                        | Cambio y motivo                                                                                    |
+| ---------- | ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| 2026-12-16 | Todas                        | Primera versión.                                                                                   |
+| 2026-12-16 | A1 a A8                      | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente. |
+| 2026-12-16 | R1 a R11                     | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                 |
+| 2026-12-16 | G10                          | Se agregó el límite de intentos de login.                                                          |
+| 2026-12-16 | G5, G6, M4, C8, C12, P10, R8 | Rodrigo pidió los roles Gerente y Cajero. Falta que el cliente confirme sus permisos.              |

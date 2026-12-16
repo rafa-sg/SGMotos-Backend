@@ -29,7 +29,7 @@ Código relacionado: `src/modules/cotizaciones/`, `clientes/`, `motos/`, `planes
   - Hoy el sistema: sí.
   - Respuesta:
 - [ ] **¿Quién puede marcar «Sin gastos»?**
-  - Hoy el sistema: cualquier vendedor.
+  - Hoy el sistema: cualquiera que cotice.
   - Respuesta:
 - [ ] **¿El vendedor puede cambiar el precio de una moto al cotizar?**
   - Hoy el sistema: no. Usa el precio de la ficha de la moto.
@@ -38,7 +38,7 @@ Código relacionado: `src/modules/cotizaciones/`, `clientes/`, `motos/`, `planes
   - Hoy el sistema: no vence, pero si cambian el precio o las condiciones hay que hacer otra.
   - Respuesta:
 - [ ] **¿El vendedor puede eliminar sus cotizaciones?**
-  - Hoy el sistema: solo el administrador.
+  - Hoy el sistema: el administrador y el gerente.
   - Respuesta:
 
 ### Clientes y motos
@@ -47,7 +47,7 @@ Código relacionado: `src/modules/cotizaciones/`, `clientes/`, `motos/`, `planes
   - Hoy el sistema: pertenece a la sucursal que lo registró. Otra sucursal no lo ve ni puede registrarlo con el mismo DUI.
   - Respuesta:
 - [ ] **¿Quién registra las motos y cambia sus precios?**
-  - Hoy el sistema: solo el administrador.
+  - Hoy el sistema: el administrador y el gerente.
   - Respuesta:
 - [ ] **¿Las motos se trasladan entre sucursales?**
   - Hoy el sistema: no permite cambiar la sucursal de una moto.
