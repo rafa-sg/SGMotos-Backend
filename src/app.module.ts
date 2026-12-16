@@ -1,12 +1,25 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { ClientesModule } from './modules/clientes/clientes.module.js';
+import { ContratosModule } from './modules/contratos/contratos.module.js';
+import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module.js';
+import { MotosModule } from './modules/motos/motos.module.js';
+import { PagosModule } from './modules/pagos/pagos.module.js';
+import { PlanesModule } from './modules/planes/planes.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), PrismaModule],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    PrismaModule,
+    AuthModule,
+    PlanesModule,
+    MotosModule,
+    ClientesModule,
+    CotizacionesModule,
+    ContratosModule,
+    PagosModule,
+  ],
 })
 export class AppModule {}

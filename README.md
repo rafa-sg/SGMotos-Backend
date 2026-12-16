@@ -11,15 +11,20 @@ Este repositorio contiene solo la API. El frontend va aparte.
 
 ## Uso
 
-La primera vez, copia `.env.example` como `.env` y cambia la contraseña.
+La primera vez, copia `.env.example` como `.env` y cambia las contraseñas.
 
 ```bash
 pnpm install
 pnpm db:up       # PostgreSQL en el puerto 5434
-pnpm start:dev   # http://localhost:3001
+pnpm db:migrate  # crea las tablas
+pnpm db:seed     # datos inventados: admin, vendedor1, vendedor2 y vendedor3
+pnpm start:dev   # Swagger en http://localhost:3001/docs
 pnpm test
 pnpm test:e2e    # necesita la base encendida
 ```
+
+Los usuarios inventados usan la contraseña `SEED_CLAVE` de tu `.env`. Las pruebas
+usan otra base, `sgmotos_test`, y no tocan tus datos.
 
 Otros comandos: `pnpm db:studio` para ver los datos y `pnpm db:down` para apagar
 la base sin borrarlos. Solo Rodrigo cambia las tablas, siempre con una migración.

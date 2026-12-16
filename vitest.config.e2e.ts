@@ -6,5 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    globalSetup: './test/preparar-base.ts',
+    fileParallelism: false,
   },
 });

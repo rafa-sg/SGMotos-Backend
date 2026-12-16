@@ -1,0 +1,545 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { fechaATexto, hoy, sumarMeses } from '../src/common/fechas.js';
+import { PERMISOS, type CodigoPermiso } from '../src/common/permisos.js';
+import { configurarApp } from '../src/configurar-app.js';
+import { cifrarClave } from '../src/modules/auth/clave.js';
+import type {
+  ContratoRespuesta,
+  CuotaRespuesta,
+} from '../src/modules/contratos/contratos.dto.js';
+import type { OpcionCuota } from '../src/modules/cotizaciones/cotizaciones.dto.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+
+const CLAVE = 'clave-solo-de-prueba';
+
+let app: INestApplication<App>;
+let prisma: PrismaService;
+let sucursales: number[];
+// La base de pruebas conserva datos: cada ejecución usa nombres propios.
+const corrida = randomUUID().slice(0, 8);
+let serie = randomInt(90_000_000);
+type Agente = ReturnType<typeof request.agent>;
+let admin: Agente, vendedor1: Agente, vendedor2: Agente, soloLectura: Agente;
+
+async function entrar(usuario: string) {
+  const agente = request.agent(app.getHttpServer());
+  await agente
+    .post('/auth/login')
+    .send({ usuario: `${usuario}-${corrida}`, clave: CLAVE })
+    .expect(200);
+  return agente;
+}
+
+async function crearMoto(sucursalId = sucursales[0], precio = '1000.00') {
+  serie++;
+  const moto = await prisma.moto.create({
+    data: {
+      sucursalId,
+      precio,
+      marca: 'Marca',
+      modelo: 'Modelo',
+      anio: 2027,
+      chasis: `CH${corrida}${serie}`,
+      motor: `MO${corrida}${serie}`,
+    },
+  });
+  return moto.id;
+}
+
+const siguienteDui = () => `${String(++serie).padStart(8, '0')}-0`;
+
+async function cotizar(
+  opciones: { motoId?: number; plazoMeses?: number; dui?: string } = {},
+) {
+  const r = await vendedor1
+    .post('/cotizaciones')
+    .send({
+      motoId: opciones.motoId ?? (await crearMoto()),
+      prima: '100.00',
+      plazoMeses: opciones.plazoMeses ?? 4,
+      cliente: { nombre: 'Persona Inventada', dui: opciones.dui },
+    })
+    .expect(201);
+  return r.body as { id: number; cliente: { id: number } };
+}
+
+async function firmar(plazoMeses = 4) {
+  const { id } = await cotizar({ plazoMeses, dui: siguienteDui() });
+  const r = await vendedor1
+    .post(`/cotizaciones/${id}/firmar`)
+    .send({})
+    .expect(201);
+  return r.body as ContratoRespuesta;
+}
+
+const cobrar = (
+  agente: Agente,
+  contratoId: number,
+  monto: string,
+  extra: object = {},
+) =>
+  agente.post(`/contratos/${contratoId}/pagos`).send({
+    claveIdempotencia: randomUUID(),
+    monto,
+    recibido: monto,
+    ...extra,
+  });
+
+const ver = async (id: number) =>
+  (await vendedor1.get(`/contratos/${id}`).expect(200))
+    .body as ContratoRespuesta;
+
+beforeAll(async () => {
+  const modulo = await Test.createTestingModule({
+    imports: [AppModule],
+  }).compile();
+  app = modulo.createNestApplication();
+  configurarApp(app);
+  await app.init();
+  prisma = app.get(PrismaService);
+
+  await prisma.permiso.createMany({
+    data: PERMISOS.map((codigo) => ({ codigo })),
+    skipDuplicates: true,
+  });
+  const rol = (
+    nombre: string,
+    todasLasSucursales: boolean,
+    permisos: readonly CodigoPermiso[],
+  ) =>
+    prisma.rol.create({
+      data: {
+        nombre: `${nombre} ${corrida}`,
+        todasLasSucursales,
+        permisos: { create: permisos.map((p) => ({ permisoCodigo: p })) },
+      },
+    });
+  const rolAdmin = await rol('Administrador', true, PERMISOS);
+  const rolVendedor = await rol(
+    'Vendedor',
+    false,
+    PERMISOS.filter((p) => p !== 'cotizaciones.eliminar'),
+  );
+  const rolLectura = await rol('Lectura', false, ['contratos.ver']);
+
+  sucursales = [];
+  for (const nombre of ['Uno', 'Dos']) {
+    sucursales.push(
+      (
+        await prisma.sucursal.create({
+          data: { nombre: `${nombre} ${corrida}` },
+        })
+      ).id,
+    );
+  }
+  const claveHash = await cifrarClave(CLAVE);
+  await prisma.usuario.createMany({
+    data: [
+      { usuario: 'admin', rolId: rolAdmin.id, sucursalId: null },
+      {
+        usuario: 'vendedor1',
+        rolId: rolVendedor.id,
+        sucursalId: sucursales[0],
+      },
+      {
+        usuario: 'vendedor2',
+        rolId: rolVendedor.id,
+        sucursalId: sucursales[1],
+      },
+      { usuario: 'lectura', rolId: rolLectura.id, sucursalId: sucursales[0] },
+    ].map((u) => ({
+      ...u,
+      usuario: `${u.usuario}-${corrida}`,
+      nombre: u.usuario,
+      claveHash,
+    })),
+  });
+  const comun = {
+    primaMinimaPorcentaje: '10',
+    moraPorcentaje: '5',
+    gastosAdministrativos: '35',
+  } as const;
+  await prisma.plan.createMany({
+    data: [
+      { nombre: 'Tres', plazoMinimo: 3, plazoMaximo: 3, tasa: '0', ...comun },
+      {
+        nombre: 'Crédito',
+        plazoMinimo: 4,
+        plazoMaximo: 24,
+        tasa: '3',
+        ...comun,
+      },
+    ],
+    skipDuplicates: true,
+  });
+
+  admin = await entrar('admin');
+  vendedor1 = await entrar('vendedor1');
+  vendedor2 = await entrar('vendedor2');
+  soloLectura = await entrar('lectura');
+});
+
+afterAll(() => app?.close());
+
+describe('sesión', () => {
+  it('rechaza sin sesión y con clave incorrecta', async () => {
+    const http = request(app.getHttpServer());
+    await http.get('/contratos').expect(401);
+    await http
+      .post('/auth/login')
+      .send({ usuario: `admin-${corrida}`, clave: 'otra' })
+      .expect(401);
+    await http
+      .post('/auth/login')
+      .send({ usuario: 'nadie', clave: 'otra' })
+      .expect(401);
+  });
+
+  it('usa cookie httpOnly y deja de servir al cerrar sesión', async () => {
+    const r = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ usuario: `admin-${corrida}`, clave: CLAVE });
+    const cookie = r.headers['set-cookie'][0];
+    expect(cookie).toContain('HttpOnly');
+    expect(JSON.stringify(r.body)).not.toContain('clave');
+
+    const conCookie = request(app.getHttpServer());
+    await conCookie.get('/auth/yo').set('Cookie', cookie).expect(200);
+    await conCookie.post('/auth/logout').set('Cookie', cookie).expect(204);
+    await conCookie.get('/auth/yo').set('Cookie', cookie).expect(401);
+  });
+});
+
+describe('cotizar', () => {
+  it('devuelve juntas las cuotas de 3 a 24 meses, la de 3 sin intereses', async () => {
+    const r = await vendedor1
+      .post('/cotizaciones/calcular')
+      .send({ motoId: await crearMoto(), prima: '100.00' })
+      .expect(200);
+    const opciones = (r.body as { opciones: OpcionCuota[] }).opciones;
+    expect(opciones.map((o) => o.plazoMeses)).toEqual(
+      Array.from({ length: 22 }, (_, i) => i + 3),
+    );
+    expect(opciones[0]).toMatchObject({
+      gastosAdministrativos: '35.00',
+      primaNeta: '65.00',
+      montoFinanciado: '935.00',
+      cuota: '311.67',
+      totalIntereses: '0.00',
+      cumplePrimaMinima: true,
+    });
+    expect(opciones[1]).toMatchObject({
+      cuota: '261.80',
+      totalIntereses: '112.20',
+    });
+
+    const sinGastos = await vendedor1
+      .post('/cotizaciones/calcular')
+      .send({ motoId: await crearMoto(), prima: '100.00', sinGastos: true })
+      .expect(200);
+    expect(
+      (sinGastos.body as { opciones: OpcionCuota[] }).opciones[0],
+    ).toMatchObject({ montoFinanciado: '900.00', cuota: '300.00' });
+  });
+
+  it('rechaza prima baja, dinero como número y plazo sin plan', async () => {
+    const base = {
+      motoId: await crearMoto(),
+      prima: '100.00',
+      plazoMeses: 4,
+      cliente: { nombre: 'Persona Inventada' },
+    };
+    const enviar = (cambio: object) =>
+      vendedor1.post('/cotizaciones').send({ ...base, ...cambio });
+    await enviar({ prima: '99.99' }).expect(422);
+    await enviar({ prima: '1000.00' }).expect(422);
+    await enviar({ prima: 100 }).expect(400);
+    await enviar({ plazoMeses: 25 }).expect(422);
+    await enviar({ clienteId: 1 }).expect(400);
+    await enviar({ precio: '1.00' }).expect(400);
+  });
+
+  it('no repite un DUI ni deja un cliente a medias', async () => {
+    const dui = siguienteDui();
+    await cotizar({ dui });
+    const antes = await prisma.cliente.count();
+    await vendedor1
+      .post('/cotizaciones')
+      .send({
+        motoId: await crearMoto(),
+        prima: '100.00',
+        plazoMeses: 4,
+        cliente: { nombre: 'Otra Persona', dui },
+      })
+      .expect(409);
+    expect(await prisma.cliente.count()).toBe(antes);
+  });
+
+  it('solo elimina cotizaciones sin contrato y con permiso', async () => {
+    const { id } = await cotizar();
+    await vendedor1.delete(`/cotizaciones/${id}`).expect(403);
+    await admin.delete(`/cotizaciones/${id}`).expect(204);
+    await admin.get(`/cotizaciones/${id}`).expect(404);
+
+    const contrato = await firmar();
+    const { cotizacionId } = await prisma.contrato.findUniqueOrThrow({
+      where: { id: contrato.id },
+    });
+    await admin.delete(`/cotizaciones/${cotizacionId}`).expect(409);
+  });
+});
+
+describe('firmar', () => {
+  it('pide DUI, copia las condiciones y genera las cuotas', async () => {
+    const c = await cotizar({ plazoMeses: 6 });
+    await vendedor1.post(`/cotizaciones/${c.id}/firmar`).send({}).expect(422);
+    await vendedor1
+      .patch(`/clientes/${c.cliente.id}`)
+      .send({ nombre: null })
+      .expect(400);
+    await vendedor1
+      .patch(`/clientes/${c.cliente.id}`)
+      .send({ dui: siguienteDui() })
+      .expect(200);
+    const r = await vendedor1
+      .post(`/cotizaciones/${c.id}/firmar`)
+      .send({})
+      .expect(201);
+    const contrato = r.body as ContratoRespuesta;
+    expect(contrato).toMatchObject({
+      estado: 'FIRMADO',
+      tasa: '3',
+      moraPorcentaje: '5',
+      gastosAdministrativos: '35.00',
+      capitalRestante: '935.00',
+      exigibleHoy: '0.00',
+      moto: { estado: 'VENDIDA' },
+    });
+    expect(contrato.cuotas).toHaveLength(6);
+    expect(contrato.cuotas[0].fechaVencimiento).toBe(
+      fechaATexto(sumarMeses(hoy(), 1)),
+    );
+  });
+
+  it('dos firmas simultáneas de la misma moto dejan un solo contrato', async () => {
+    const motoId = await crearMoto();
+    const a = await cotizar({ motoId, dui: siguienteDui() });
+    const b = await cotizar({ motoId, dui: siguienteDui() });
+    const respuestas = await Promise.all(
+      [a, b].map((c) =>
+        vendedor1.post(`/cotizaciones/${c.id}/firmar`).send({}),
+      ),
+    );
+    expect(respuestas.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.contrato.count({ where: { motoId } })).toBe(1);
+  });
+
+  it('no firma si el precio cambió después de cotizar', async () => {
+    const motoId = await crearMoto();
+    const { id } = await cotizar({ motoId, dui: siguienteDui() });
+    await prisma.moto.update({
+      where: { id: motoId },
+      data: { precio: '1100' },
+    });
+    await vendedor1.post(`/cotizaciones/${id}/firmar`).send({}).expect(409);
+  });
+});
+
+describe('cobrar', () => {
+  it('reintentar el mismo cobro no cobra dos veces, ni a la vez', async () => {
+    const { id } = await firmar();
+    const clave = { claveIdempotencia: randomUUID() };
+    const r = await Promise.all(
+      [1, 2, 3].map(() => cobrar(vendedor1, id, '50.00', clave)),
+    );
+    expect(r.map((x) => x.status)).toEqual([201, 201, 201]);
+    expect(new Set(r.map((x) => (x.body as { id: number }).id)).size).toBe(1);
+    expect(await prisma.pago.count({ where: { contratoId: id } })).toBe(1);
+    await cobrar(vendedor1, id, '60.00', clave).expect(409);
+  });
+
+  it('cobros distintos a la vez no superan la deuda', async () => {
+    const { id, totalPendiente } = await firmar();
+    const r = await Promise.all(
+      [1, 2, 3].map(() => cobrar(vendedor1, id, totalPendiente)),
+    );
+    expect(r.filter((x) => x.status === 201)).toHaveLength(1);
+    expect(await ver(id)).toMatchObject({
+      estado: 'FINALIZADO',
+      capitalRestante: '0.00',
+      totalPendiente: '0.00',
+    });
+  });
+
+  it('cobra mora una vez por cuota vencida y calcula el cambio', async () => {
+    const { id, cuotas } = await firmar();
+    await prisma.cuota.update({
+      where: { id: cuotas[0].id },
+      data: { fechaVencimiento: sumarMeses(hoy(), -2) },
+    });
+    const antes = await ver(id);
+    // 5 % de los 233.75 de capital de la cuota.
+    expect(antes.moraPendiente).toBe('11.69');
+    expect(antes.cuotas[0].enMora).toBe(true);
+    expect(antes.exigibleHoy).toBe(antes.cuotas[0].totalPendiente);
+
+    const r = await cobrar(vendedor1, id, '20.00', {
+      recibido: '30.00',
+    }).expect(201);
+    expect(r.body).toMatchObject({
+      mora: '11.69',
+      interes: '8.31',
+      capital: '0.00',
+      cambio: '10.00',
+    });
+    expect((await ver(id)).moraPendiente).toBe('0.00');
+  });
+
+  it('reproduce las pantallas del sistema anterior', async () => {
+    // 1000 - 335 + 35 de gastos = 700 financiados a 18 meses.
+    const cotizacion = await vendedor1
+      .post('/cotizaciones')
+      .send({
+        motoId: await crearMoto(),
+        prima: '335.00',
+        plazoMeses: 18,
+        cliente: { nombre: 'Persona Inventada', dui: siguienteDui() },
+      })
+      .expect(201);
+    const firmado = await vendedor1
+      .post(`/cotizaciones/${(cotizacion.body as { id: number }).id}/firmar`)
+      .send({})
+      .expect(201);
+    const { id, cuotas } = firmado.body as ContratoRespuesta;
+    expect(cuotas[0].monto).toBe('59.89');
+
+    // 14 cuotas pagadas y un abono de 34.34 (21.00 + 13.34) a la número 15.
+    await cobrar(vendedor1, id, '872.80').expect(201);
+    for (const c of cuotas) {
+      await prisma.cuota.update({
+        where: { id: c.id },
+        data: { fechaVencimiento: sumarMeses(hoy(), c.numero - 60) },
+      });
+    }
+    expect(await ver(id)).toMatchObject({
+      capitalVencido: '142.20',
+      interesVencido: '63.00',
+      capitalRestante: '142.20',
+    });
+
+    const desglose = {
+      mora: '1.28',
+      interes: '0.00',
+      capital: '25.55',
+      capitalRestante: '116.65',
+    };
+    const previo = await vendedor1
+      .post(`/contratos/${id}/pagos/calcular`)
+      .send({ monto: '26.83' })
+      .expect(200);
+    expect(previo.body).toMatchObject(desglose);
+    expect(await prisma.pago.count({ where: { contratoId: id } })).toBe(1);
+    const cobro = await cobrar(vendedor1, id, '26.83').expect(201);
+    expect(cobro.body).toMatchObject(desglose);
+  });
+
+  it('rechaza cobrar de más, cero o con efectivo insuficiente', async () => {
+    const { id } = await firmar();
+    await cobrar(vendedor1, id, '99999.00').expect(422);
+    await cobrar(vendedor1, id, '0.00').expect(422);
+    await cobrar(vendedor1, id, '50.00', { recibido: '49.99' }).expect(422);
+    expect(await prisma.pago.count({ where: { contratoId: id } })).toBe(0);
+  });
+
+  it('pagar cuota por cuota cuadra al centavo y queda en auditoría', async () => {
+    const contrato = await firmar(7);
+    let capital = 0;
+    for (const c of contrato.cuotas as CuotaRespuesta[]) {
+      const r = await cobrar(vendedor1, contrato.id, c.monto).expect(201);
+      const pago = r.body as { capital: string; interes: string };
+      expect(pago).toMatchObject({ capital: c.capital, interes: c.interes });
+      capital += Math.round(Number(pago.capital) * 100);
+    }
+    expect(capital).toBe(93500);
+    expect((await ver(contrato.id)).estado).toBe('FINALIZADO');
+    await cobrar(vendedor1, contrato.id, '1.00').expect(409);
+
+    const pagos = await prisma.pago.findMany({
+      where: { contratoId: contrato.id },
+    });
+    const registros = await prisma.auditoria.count({
+      where: {
+        accion: 'pagos.registrar',
+        entidadId: { in: pagos.map((p) => p.id) },
+      },
+    });
+    expect(registros).toBe(7);
+  });
+});
+
+describe('permisos y sucursales, llamando a la API directamente', () => {
+  it('un vendedor no ve ni cobra en otra sucursal', async () => {
+    const motoId = await crearMoto();
+    const cotizacion = await cotizar({ motoId, dui: siguienteDui() });
+    const { id } = await firmar();
+    const pago = await cobrar(vendedor1, id, '10.00').expect(201);
+    const pagoId = (pago.body as { id: number }).id;
+
+    await vendedor2.get(`/contratos/${id}`).expect(404);
+    await vendedor2.get(`/contratos/${id}/pagos`).expect(404);
+    await vendedor2.get(`/pagos/${pagoId}`).expect(404);
+    await cobrar(vendedor2, id, '10.00').expect(404);
+    await vendedor2
+      .post(`/contratos/${id}/pagos/calcular`)
+      .send({ monto: '10.00' })
+      .expect(404);
+    await vendedor2.get(`/cotizaciones/${cotizacion.id}`).expect(404);
+    await vendedor2
+      .post(`/cotizaciones/${cotizacion.id}/firmar`)
+      .send({})
+      .expect(404);
+    await vendedor2
+      .patch(`/clientes/${cotizacion.cliente.id}`)
+      .send({ nombre: 'Cambio' })
+      .expect(404);
+    await vendedor2
+      .post('/cotizaciones/calcular')
+      .send({ motoId, prima: '100.00' })
+      .expect(404);
+    for (const ruta of ['/contratos', '/clientes', '/cotizaciones', '/motos']) {
+      const r = await vendedor2.get(ruta).expect(200);
+      expect((r.body as { total: number }).total).toBe(0);
+    }
+    await admin.get(`/contratos/${id}`).expect(200);
+  });
+
+  it('sin permiso responde 403', async () => {
+    const { id } = await firmar();
+    await soloLectura.get(`/contratos/${id}`).expect(200);
+    await cobrar(soloLectura, id, '10.00').expect(403);
+    await soloLectura.get('/clientes').expect(403);
+  });
+
+  it('la lista muestra el capital restante y busca por DUI', async () => {
+    const contrato = await firmar();
+    await cobrar(vendedor1, contrato.id, contrato.cuotas[0].monto).expect(201);
+    const r = await vendedor1
+      .get('/contratos')
+      .query({ buscar: contrato.cliente.dui, estado: 'FIRMADO' })
+      .expect(200);
+    expect(r.body).toMatchObject({
+      total: 1,
+      datos: [
+        {
+          id: contrato.id,
+          capitalRestante: (await ver(contrato.id)).capitalRestante,
+        },
+      ],
+    });
+  });
+});

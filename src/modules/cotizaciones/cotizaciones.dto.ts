@@ -1,0 +1,139 @@
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  Matches,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { aTexto } from '../../common/dinero.js';
+import { EsDinero } from '../../common/validacion.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import {
+  aCliente,
+  ClienteRespuesta,
+  DatosClienteDto,
+} from '../clientes/clientes.dto.js';
+import { aMoto, MotoRespuesta } from '../motos/motos.dto.js';
+
+export class CalcularDto {
+  @IsInt()
+  @Min(1)
+  motoId: number;
+
+  @EsDinero()
+  prima: string;
+
+  /** Si es true, no se cobran los gastos administrativos */
+  @IsOptional()
+  @IsBoolean()
+  sinGastos?: boolean;
+}
+
+export class CrearCotizacionDto extends CalcularDto {
+  @IsInt()
+  @Min(1)
+  @Max(120)
+  plazoMeses: number;
+
+  /** Cliente ya registrado. Se envía clienteId o cliente, no ambos */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  clienteId?: number;
+
+  /** Cliente nuevo */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DatosClienteDto)
+  cliente?: DatosClienteDto;
+}
+
+export class FirmarDto {
+  /**
+   * Vencimiento de la primera cuota. Si se omite, es un mes después de hoy
+   * @example "2027-01-15"
+   */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'fechaPrimeraCuota debe tener el formato AAAA-MM-DD',
+  })
+  fechaPrimeraCuota?: string;
+}
+
+export class OpcionCuota {
+  plazoMeses: number;
+  planId: number;
+  plan: string;
+  tasa: string;
+  gastosAdministrativos: string;
+  /** Prima menos gastos. Puede ser negativa */
+  primaNeta: string;
+  montoFinanciado: string;
+  cuota: string;
+  totalIntereses: string;
+  /** Suma de todas las cuotas, sin la prima */
+  totalCuotas: string;
+  primaMinima: string;
+  /** Si es false, la prima no alcanza para este plazo y no se podrá guardar */
+  cumplePrimaMinima: boolean;
+}
+
+export class CalculoRespuesta {
+  precio: string;
+  prima: string;
+  opciones: OpcionCuota[];
+}
+
+export class CotizacionRespuesta {
+  id: number;
+  fecha: Date;
+  sucursalId: number;
+  vendedor: string;
+  cliente: ClienteRespuesta;
+  moto: MotoRespuesta;
+  precio: string;
+  prima: string;
+  gastosAdministrativos: string;
+  montoFinanciado: string;
+  plazoMeses: number;
+  tasa: string;
+  cuota: string;
+  totalIntereses: string;
+  /** Contrato firmado a partir de esta cotización */
+  contratoId: number | null;
+}
+
+export class ListaCotizaciones {
+  datos: CotizacionRespuesta[];
+  total: number;
+}
+
+export const incluirEnCotizacion = {
+  cliente: true,
+  moto: true,
+  usuario: { select: { nombre: true } },
+  contrato: { select: { id: true } },
+} satisfies Prisma.CotizacionInclude;
+
+export const aCotizacion = (
+  c: Prisma.CotizacionGetPayload<{ include: typeof incluirEnCotizacion }>,
+): CotizacionRespuesta => ({
+  id: c.id,
+  fecha: c.creadoEn,
+  sucursalId: c.sucursalId,
+  vendedor: c.usuario.nombre,
+  cliente: aCliente(c.cliente),
+  moto: aMoto(c.moto),
+  precio: aTexto(c.precio),
+  prima: aTexto(c.prima),
+  gastosAdministrativos: aTexto(c.gastosAdministrativos),
+  montoFinanciado: aTexto(c.montoFinanciado),
+  plazoMeses: c.plazoMeses,
+  tasa: c.tasa.toString(),
+  cuota: aTexto(c.cuota),
+  totalIntereses: aTexto(c.totalIntereses),
+  contratoId: c.contrato?.id ?? null,
+});
