@@ -24,7 +24,7 @@ export async function sucursalParaCrear(
   }
   if (pedida === undefined) throw new BadRequestException('Falta sucursalId');
   const sucursal = await tx.sucursal.findFirst({
-    where: { id: pedida, activa: true },
+    where: { id: pedida, empresaId: usuario.empresaId, activa: true },
   });
   if (!sucursal) throw new NotFoundException('Sucursal no encontrada');
   return sucursal.id;

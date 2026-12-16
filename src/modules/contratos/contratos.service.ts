@@ -14,7 +14,10 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
 import { aCliente } from '../clientes/clientes.dto.js';
 import { buscarCliente } from '../clientes/clientes.service.js';
-import { calcularCredito } from '../planes/calculo-credito.js';
+import {
+  calcularCredito,
+  calcularPrimaMinima,
+} from '../planes/calculo-credito.js';
 import {
   incluirEnContrato,
   type BuscarContratosDto,
@@ -113,15 +116,22 @@ export class ContratosService {
       // El contrato debe llevar las condiciones del día de la firma. Si ya no
       // son las cotizadas, no se cambia la cuota sin que el cliente lo sepa.
       const { plan, moto } = c;
+      const configuracion = await tx.configuracion.findUniqueOrThrow({
+        where: { empresaId: c.empresaId },
+      });
       const sinCambios =
         plan.activo &&
         plan.plazoMinimo <= c.plazoMeses &&
         c.plazoMeses <= plan.plazoMaximo &&
         plan.tasa.equals(c.tasa) &&
-        plan.primaMinimaPorcentaje.equals(c.primaMinimaPorcentaje) &&
+        calcularPrimaMinima(moto.precio, plan.primaMinimaPorcentaje).equals(
+          c.primaMinima,
+        ) &&
         plan.moraPorcentaje.equals(c.moraPorcentaje) &&
         (c.gastosAdministrativos.isZero() ||
           plan.gastosAdministrativos.equals(c.gastosAdministrativos)) &&
+        configuracion.metodoInteres === c.metodoInteres &&
+        configuracion.ivaPorcentaje.equals(c.ivaPorcentaje) &&
         moto.precio.equals(c.precio);
       if (!sinCambios) {
         throw new ConflictException(
@@ -129,13 +139,10 @@ export class ContratosService {
         );
       }
 
-      const { filas } = calcularCredito(
-        c.montoFinanciado,
-        c.tasa,
-        c.plazoMeses,
-      );
+      const { filas } = calcularCredito(c);
       const contrato = await tx.contrato.create({
         data: {
+          empresaId: c.empresaId,
           sucursalId: c.sucursalId,
           usuarioId: usuario.id,
           clienteId: c.clienteId,
@@ -147,7 +154,9 @@ export class ContratosService {
           montoFinanciado: c.montoFinanciado,
           plazoMeses: c.plazoMeses,
           tasa: c.tasa,
-          primaMinimaPorcentaje: c.primaMinimaPorcentaje,
+          metodoInteres: c.metodoInteres,
+          ivaPorcentaje: c.ivaPorcentaje,
+          primaMinima: c.primaMinima,
           moraPorcentaje: c.moraPorcentaje,
           gastosAdministrativos: c.gastosAdministrativos,
           cuota: c.cuota,

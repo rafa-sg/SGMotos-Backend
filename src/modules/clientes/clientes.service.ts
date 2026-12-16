@@ -72,7 +72,9 @@ export class ClientesService {
     datos: DatosClienteDto,
   ): Promise<Cliente> {
     const cliente = await this.sinDuiRepetido(() =>
-      tx.cliente.create({ data: { ...datos, sucursalId } }),
+      tx.cliente.create({
+        data: { ...datos, empresaId: usuario.empresaId, sucursalId },
+      }),
     );
     await registrarAuditoria(tx, usuario, {
       accion: 'clientes.crear',

@@ -14,5 +14,7 @@ export async function registrarAuditoria(
     detalle?: Prisma.InputJsonObject;
   },
 ) {
-  await tx.auditoria.create({ data: { usuarioId: usuario.id, ...datos } });
+  await tx.auditoria.create({
+    data: { empresaId: usuario.empresaId, usuarioId: usuario.id, ...datos },
+  });
 }

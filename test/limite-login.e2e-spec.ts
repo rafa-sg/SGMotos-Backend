@@ -45,6 +45,9 @@ beforeAll(async () => {
   await levantar();
   const prisma = app.get(PrismaService);
   const rol = await prisma.rol.create({ data: { nombre: `Rol ${corrida}` } });
+  const { id: empresaId } = await prisma.empresa.create({
+    data: { nombre: `Empresa ${corrida}` },
+  });
   const claveHash = await cifrarClave(CLAVE);
   await prisma.usuario.createMany({
     data: [ana, beto].map((usuario) => ({
@@ -52,6 +55,7 @@ beforeAll(async () => {
       nombre: usuario,
       claveHash,
       rolId: rol.id,
+      empresaId,
     })),
   });
   await app.close();

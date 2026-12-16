@@ -14,15 +14,18 @@ import { aPlan, type CrearPlanDto, type EditarPlanDto } from './planes.dto.js';
 export class PlanesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  listar() {
+  listar({ empresaId }: UsuarioSesion) {
     return this.prisma.plan.findMany({
+      where: { empresaId },
       orderBy: [{ plazoMinimo: 'asc' }, { id: 'asc' }],
     });
   }
 
   crear(usuario: UsuarioSesion, dto: CrearPlanDto) {
     return this.enExclusiva(async (tx) => {
-      const plan = await tx.plan.create({ data: this.validar(dto) });
+      const plan = await tx.plan.create({
+        data: { ...this.validar(dto), empresaId: usuario.empresaId },
+      });
       await this.revisarPlazos(tx, plan);
       await registrarAuditoria(tx, usuario, {
         accion: 'planes.crear',
@@ -37,7 +40,9 @@ export class PlanesService {
   /** Solo afecta a lo que se cotice después: los contratos tienen su copia. */
   editar(usuario: UsuarioSesion, id: number, dto: EditarPlanDto) {
     return this.enExclusiva(async (tx) => {
-      const antes = await tx.plan.findUnique({ where: { id } });
+      const antes = await tx.plan.findFirst({
+        where: { id, empresaId: usuario.empresaId },
+      });
       if (!antes) throw new NotFoundException('Plan no encontrado');
       this.validar({
         plazoMinimo: dto.plazoMinimo ?? antes.plazoMinimo,
@@ -91,6 +96,7 @@ export class PlanesService {
     const choque = await tx.plan.findFirst({
       where: {
         id: { not: plan.id },
+        empresaId: plan.empresaId,
         activo: true,
         plazoMinimo: { lte: plan.plazoMaximo },
         plazoMaximo: { gte: plan.plazoMinimo },

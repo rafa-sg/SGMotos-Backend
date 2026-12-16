@@ -20,8 +20,9 @@ export class SucursalesController {
   listar(
     @UsuarioActual() usuario: UsuarioSesion,
   ): Promise<SucursalRespuesta[]> {
+    const { empresaId, sucursalId } = alcance(usuario);
     return this.prisma.sucursal.findMany({
-      where: { activa: true, id: alcance(usuario).sucursalId },
+      where: { activa: true, empresaId, id: sucursalId },
       select: { id: true, nombre: true, direccion: true, telefono: true },
       orderBy: { id: 'asc' },
     });

@@ -44,6 +44,11 @@ try {
     data: PERMISOS.map((codigo) => ({ codigo })),
     skipDuplicates: true,
   });
+  const { id: empresaId } = await prisma.empresa.upsert({
+    where: { nombre: 'SGMotos' },
+    update: {},
+    create: { nombre: 'SGMotos', configuracion: { create: {} } },
+  });
   const admin = await crearRol('Administrador', true, PERMISOS);
   const gerente = await crearRol('Gerente', false, PERMISOS_GERENTE);
   const vendedor = await crearRol('Vendedor', false, PERMISOS_VENDEDOR);
@@ -52,9 +57,9 @@ try {
   const sucursales: number[] = [];
   for (const nombre of ['Sucursal Uno', 'Sucursal Dos', 'Sucursal Tres']) {
     const s = await prisma.sucursal.upsert({
-      where: { nombre },
+      where: { empresaId_nombre: { empresaId, nombre } },
       update: {},
-      create: { nombre, direccion: 'Dirección inventada' },
+      create: { empresaId, nombre, direccion: 'Dirección inventada' },
     });
     sucursales.push(s.id);
   }
@@ -85,7 +90,7 @@ try {
     await prisma.usuario.upsert({
       where: { usuario: u.usuario },
       update: { claveHash },
-      create: { ...u, claveHash },
+      create: { ...u, empresaId, claveHash },
     });
   }
 
@@ -101,11 +106,19 @@ try {
     { nombre: 'Crédito', plazoMinimo: 4, plazoMaximo: 24, tasa: '3' },
   ]) {
     await prisma.plan.upsert({
-      where: { nombre: plan.nombre },
+      where: { empresaId_nombre: { empresaId, nombre: plan.nombre } },
       update: {},
-      create: { ...plan, ...comun },
+      create: { ...plan, ...comun, empresaId },
     });
   }
+
+  await prisma.perfil.createMany({
+    data: [
+      { empresaId, nombre: 'Buen historial', tasa: '3' },
+      { empresaId, nombre: 'Más riesgo', tasa: '4' },
+    ],
+    skipDuplicates: true,
+  });
 
   const modelos = [
     ['Marca A', 'Urbana 125', '1450.00'],
@@ -113,12 +126,19 @@ try {
     ['Marca B', 'Trabajo 150', '1799.99'],
     ['Marca B', 'Scooter 110', '1275.00'],
   ];
+  await prisma.modelo.createMany({
+    data: modelos.map(([marca, nombre]) => ({ empresaId, marca, nombre })),
+    skipDuplicates: true,
+  });
+  const guardados = await prisma.modelo.findMany({ where: { empresaId } });
+  const idDe = (marca: string, nombre: string) =>
+    guardados.find((m) => m.marca === marca && m.nombre === nombre)!.id;
   await prisma.moto.createMany({
     data: sucursales.flatMap((sucursalId, s) =>
       modelos.map(([marca, modelo, precio], m) => ({
+        empresaId,
         sucursalId,
-        marca,
-        modelo,
+        modeloId: idDe(marca, modelo),
         precio,
         anio: 2027,
         chasis: `PRUEBA-CH-${s + 1}${m + 1}`,
@@ -130,6 +150,7 @@ try {
 
   await prisma.cliente.createMany({
     data: sucursales.map((sucursalId, i) => ({
+      empresaId,
       sucursalId,
       nombre: `Cliente Inventado ${i + 1}`,
       dui: `0000000${i + 1}-0`,

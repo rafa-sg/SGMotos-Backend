@@ -16,26 +16,30 @@ Aplica esto cuando la tarea trate de cobros, abonos, mora, tickets, reportes o f
 
 Código relacionado: `src/modules/pagos/`, `reportes/` y `facturas/`.
 
-**Importante en esta fase:** Por ahora no se permiten el abono extra a capital, el descuento de mora ni los pagos con otra fecha (reglas P5, P8 y P9). No los programes mientras esas reglas no cambien. La factura electrónica no tiene regla: espera la respuesta.
+**Importante en esta fase:** Por ahora no se permiten el descuento de mora ni los pagos con otra fecha (reglas P8 y P9). No los programes mientras esas reglas no cambien. La factura electrónica no tiene regla: espera la respuesta.
 
 ## Preguntar al cliente
 
 ### Cobro de cuotas
 
 - [ ] **Abono extra a capital.** Si alguien paga más que su cuota, ¿se quitan cuotas del final o baja el monto de cada una? ¿Se perdona el interés de esos meses?
+  - Regla P5: lo que sobra abona a capital. Con centavos, el sistema anterior lo descuenta de la última cuota. Falta saber qué hace con montos grandes.
   - Hoy el sistema: lo que sobra adelanta las cuotas siguientes, con su interés.
   - Respuesta:
 - [ ] **«Pagar todo».** Si el cliente cancela antes de tiempo, ¿paga los intereses de los meses que faltan?
   - Hoy el sistema: sí, cobra capital e intereses de todas las cuotas.
   - Respuesta:
-- [ ] **«Aplicar descuento» en la mora.** ¿Quién puede quitarla o rebajarla? ¿Debe escribir un motivo?
+- [ ] **«Aplicar descuento» en la mora.** ¿Quién puede quitarla o rebajarla? ¿Debe escribir un motivo? En diciembre de 2026 se cobró una mora de $0.86 en vez de $3.49.
   - Hoy el sistema: no se puede.
   - Respuesta:
 - [ ] **«Registrar pago con esta fecha».** ¿Cuándo se usa y quién puede hacerlo? ¿La mora se calcula con esa fecha?
   - Hoy el sistema: todo pago lleva la fecha y hora reales.
   - Respuesta:
-- [ ] **¿Un cliente puede pagar en otra sucursal?** ¿A cuál se le cuenta el cobro?
-  - Hoy el sistema: el gerente, el vendedor y el cajero solo cobran contratos de su sucursal.
+- [ ] **Si un cliente paga en otra sucursal, ¿a cuál se le cuenta el cobro?**
+  - Regla P10: se puede cobrar en cualquier sucursal.
+  - Hoy el sistema: todavía solo se cobra en la propia.
+  - Respuesta:
+- [ ] **Al recoger una moto, ¿qué pasa con el contrato y con lo pagado?** ¿Se puede seguir cobrando? ¿La moto se vuelve a vender?
   - Respuesta:
 - [ ] **¿Qué formas de pago aceptan?** Efectivo, transferencia, remesa, tarjeta.
   - Hoy el sistema: solo registra efectivo recibido y cambio.

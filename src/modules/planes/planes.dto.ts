@@ -29,7 +29,7 @@ export class CrearPlanDto {
   @Max(120)
   plazoMaximo: number;
 
-  /** Porcentaje mensual sobre el monto financiado */
+  /** Porcentaje mensual, sin IVA */
   @EsPorcentaje()
   tasa: string;
 
@@ -37,7 +37,7 @@ export class CrearPlanDto {
   @EsPorcentaje()
   primaMinimaPorcentaje: string;
 
-  /** Porcentaje del capital pendiente de cada cuota vencida */
+  /** Porcentaje del capital pendiente de cada cuota vencida, sin IVA */
   @EsPorcentaje()
   moraPorcentaje: string;
 
@@ -58,10 +58,10 @@ export class PlanRespuesta {
   nombre: string;
   plazoMinimo: number;
   plazoMaximo: number;
-  /** Porcentaje mensual sobre el monto financiado: "3" significa 3 % */
+  /** Porcentaje mensual, sin IVA: "3" significa 3 % */
   tasa: string;
   primaMinimaPorcentaje: string;
-  /** Porcentaje del capital pendiente de cada cuota vencida */
+  /** Porcentaje del capital pendiente de cada cuota vencida, sin IVA */
   moraPorcentaje: string;
   gastosAdministrativos: string;
   activo: boolean;

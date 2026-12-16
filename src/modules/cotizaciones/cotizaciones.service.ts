@@ -42,7 +42,11 @@ export class CotizacionesService {
     const moto = await this.motoDisponible(this.prisma, usuario, dto.motoId);
     const prima = new Decimal(dto.prima);
     this.validarPrima(moto, prima);
-    const planes = await this.planesActivos(this.prisma);
+    const planes = await this.planesActivos(this.prisma, usuario);
+    const { metodoInteres, ivaPorcentaje } = await this.configuracion(
+      this.prisma,
+      usuario,
+    );
 
     const opciones = new Map<number, OpcionCuota>();
     for (const plan of planes) {
@@ -54,7 +58,13 @@ export class CotizacionesService {
       );
       for (let plazo = plan.plazoMinimo; plazo <= plan.plazoMaximo; plazo++) {
         if (opciones.has(plazo)) continue;
-        const credito = calcularCredito(montoFinanciado, plan.tasa, plazo);
+        const credito = calcularCredito({
+          montoFinanciado,
+          tasa: plan.tasa,
+          plazoMeses: plazo,
+          metodoInteres,
+          ivaPorcentaje,
+        });
         opciones.set(plazo, {
           plazoMeses: plazo,
           planId: plan.id,
@@ -75,6 +85,8 @@ export class CotizacionesService {
     return {
       precio: aTexto(moto.precio),
       prima: aTexto(prima),
+      metodoInteres,
+      ivaPorcentaje: ivaPorcentaje.toString(),
       opciones: [...opciones.values()].sort(
         (a, b) => a.plazoMeses - b.plazoMeses,
       ),
@@ -87,7 +99,7 @@ export class CotizacionesService {
     }
     return this.prisma.$transaction(async (tx) => {
       const moto = await this.motoDisponible(tx, usuario, dto.motoId);
-      const plan = (await this.planesActivos(tx)).find(
+      const plan = (await this.planesActivos(tx, usuario)).find(
         (p) =>
           p.plazoMinimo <= dto.plazoMeses && dto.plazoMeses <= p.plazoMaximo,
       );
@@ -118,13 +130,21 @@ export class CotizacionesService {
           });
       if (!cliente) throw new NotFoundException('Cliente no encontrado');
 
-      const credito = calcularCredito(
-        montoFinanciado,
-        plan.tasa,
-        dto.plazoMeses,
+      const { metodoInteres, ivaPorcentaje } = await this.configuracion(
+        tx,
+        usuario,
       );
+      const condiciones = {
+        montoFinanciado,
+        tasa: plan.tasa,
+        plazoMeses: dto.plazoMeses,
+        metodoInteres,
+        ivaPorcentaje,
+      };
+      const credito = calcularCredito(condiciones);
       const cotizacion = await tx.cotizacion.create({
         data: {
+          empresaId: moto.empresaId,
           sucursalId: moto.sucursalId,
           usuarioId: usuario.id,
           clienteId: cliente.id,
@@ -132,10 +152,8 @@ export class CotizacionesService {
           planId: plan.id,
           precio: moto.precio,
           prima,
-          montoFinanciado,
-          plazoMeses: dto.plazoMeses,
-          tasa: plan.tasa,
-          primaMinimaPorcentaje: plan.primaMinimaPorcentaje,
+          ...condiciones,
+          primaMinima,
           moraPorcentaje: plan.moraPorcentaje,
           gastosAdministrativos: gastos,
           cuota: credito.cuota,
@@ -212,10 +230,20 @@ export class CotizacionesService {
     return moto;
   }
 
+  private configuracion(
+    tx: Prisma.TransactionClient,
+    { empresaId }: UsuarioSesion,
+  ) {
+    return tx.configuracion.findUniqueOrThrow({ where: { empresaId } });
+  }
+
   /** Si dos planes cubren el mismo plazo, gana el más antiguo. */
-  private planesActivos(tx: Prisma.TransactionClient): Promise<Plan[]> {
+  private planesActivos(
+    tx: Prisma.TransactionClient,
+    { empresaId }: UsuarioSesion,
+  ): Promise<Plan[]> {
     return tx.plan.findMany({
-      where: { activo: true },
+      where: { empresaId, activo: true },
       orderBy: { id: 'asc' },
     });
   }

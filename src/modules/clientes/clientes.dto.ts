@@ -96,7 +96,15 @@ export class ListaClientes {
   total: number;
 }
 
-export const aCliente = ({
-  creadoEn: _,
-  ...cliente
-}: Cliente): ClienteRespuesta => cliente;
+export const aCliente = (c: Cliente): ClienteRespuesta => ({
+  id: c.id,
+  sucursalId: c.sucursalId,
+  nombre: c.nombre,
+  dui: c.dui,
+  nit: c.nit,
+  celular: c.celular,
+  telefonoFijo: c.telefonoFijo,
+  telefonoTrabajo: c.telefonoTrabajo,
+  direccionCasa: c.direccionCasa,
+  direccionTrabajo: c.direccionTrabajo,
+});

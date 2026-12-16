@@ -10,6 +10,7 @@ datasource db {
 enum EstadoMoto {
   DISPONIBLE
   VENDIDA
+  RECOGIDA
 }
 
 enum EstadoContrato {
@@ -17,15 +18,76 @@ enum EstadoContrato {
   FIRMADO
   FINALIZADO
   ANULADO
+  MOTO_RECOGIDA
+}
+
+/// SALDO: cuota nivelada, interés sobre el saldo.
+/// FIJO: interés sobre lo financiado, igual cada mes.
+enum MetodoInteres {
+  SALDO
+  FIJO
+}
+
+enum TipoPrima {
+  PORCENTAJE
+  MONTO
+}
+
+model Empresa {
+  id     Int     @id @default(autoincrement())
+  nombre String  @unique @db.VarChar(150)
+  nit    String? @db.VarChar(17)
+  nrc    String? @db.VarChar(20)
+
+  configuracion Configuracion?
+  sucursales    Sucursal[]
+  usuarios      Usuario[]
+  perfiles      Perfil[]
+  modelos       Modelo[]
+  planes        Plan[]
+  clientes      Cliente[]
+  motos         Moto[]
+  cotizaciones  Cotizacion[]
+  contratos     Contrato[]
+  pagos         Pago[]
+  auditoria     Auditoria[]
+
+  @@map("empresas")
+}
+
+/// Solo afecta a lo que se cotice después: los contratos tienen su copia.
+model Configuracion {
+  empresaId        Int           @id @map("empresa_id")
+  metodoInteres    MetodoInteres @default(FIJO) @map("metodo_interes")
+  /// Se suma al interés y a la mora: 13 significa 13 %.
+  ivaPorcentaje    Decimal       @default(13) @map("iva_porcentaje") @db.Decimal(5, 2)
+  /// Cuotas vencidas para avisar que la moto se puede recoger.
+  cuotasParaAvisar Int           @default(2) @map("cuotas_para_avisar")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@map("configuracion")
+}
+
+/// Tope legal de interés. Rige el de fecha más reciente que ya empezó.
+model TopeLegal {
+  id              Int      @id @default(autoincrement())
+  /// Porcentaje anual.
+  tasaMaximaAnual Decimal  @map("tasa_maxima_anual") @db.Decimal(8, 4)
+  vigenteDesde    DateTime @unique @map("vigente_desde") @db.Date
+
+  @@map("topes_legales")
 }
 
 model Sucursal {
   id        Int     @id @default(autoincrement())
-  nombre    String  @unique @db.VarChar(80)
+  empresaId Int     @map("empresa_id")
+  nombre    String  @db.VarChar(80)
   direccion String? @db.VarChar(250)
   telefono  String? @db.VarChar(20)
   activa    Boolean @default(true)
 
+  empresa      Empresa      @relation(fields: [empresaId], references: [id])
   usuarios     Usuario[]
   clientes     Cliente[]
   motos        Moto[]
@@ -34,6 +96,9 @@ model Sucursal {
   pagos        Pago[]
   auditoria    Auditoria[]
 
+  @@unique([empresaId, nombre])
+  /// Las demás tablas apuntan a este par: su empresa es la de su sucursal.
+  @@unique([id, empresaId])
   @@map("sucursales")
 }
 
@@ -70,6 +135,7 @@ model RolPermiso {
 
 model Usuario {
   id         Int      @id @default(autoincrement())
+  empresaId  Int      @map("empresa_id")
   usuario    String   @unique @db.VarChar(50)
   nombre     String   @db.VarChar(150)
   claveHash  String   @map("clave_hash") @db.VarChar(255)
@@ -78,15 +144,18 @@ model Usuario {
   activo     Boolean  @default(true)
   creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  rol           Rol          @relation(fields: [rolId], references: [id])
-  sucursal      Sucursal?    @relation(fields: [sucursalId], references: [id])
-  sesiones      Sesion[]
-  cotizaciones  Cotizacion[]
-  contratos     Contrato[]   @relation("vendedor")
-  anulados      Contrato[]   @relation("anuladoPor")
-  pagos         Pago[]       @relation("cajero")
-  pagosAnulados Pago[]       @relation("pagoAnuladoPor")
-  auditoria     Auditoria[]
+  rol               Rol          @relation(fields: [rolId], references: [id])
+  empresa           Empresa      @relation(fields: [empresaId], references: [id])
+  sucursal          Sucursal?    @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  sesiones          Sesion[]
+  cotizaciones      Cotizacion[]
+  contratos         Contrato[]   @relation("vendedor")
+  anulados          Contrato[]   @relation("anuladoPor")
+  pagos             Pago[]       @relation("cajero")
+  pagosAnulados     Pago[]       @relation("pagoAnuladoPor")
+  auditoria         Auditoria[]
+  perfilesAsignados Cliente[]    @relation("perfilAsignadoPor")
+  recogidas         Contrato[]   @relation("recogidaPor")
 
   @@map("usuarios")
 }
@@ -103,40 +172,85 @@ model Sesion {
   @@map("sesiones")
 }
 
-model Cliente {
-  id               Int      @id @default(autoincrement())
-  sucursalId       Int      @map("sucursal_id")
-  nombre           String   @db.VarChar(250)
-  /// Puede faltar al cotizar, pero es obligatorio para firmar.
-  dui              String?  @unique @db.VarChar(10)
-  nit              String?  @db.VarChar(17)
-  celular          String?  @db.VarChar(20)
-  telefonoFijo     String?  @map("telefono_fijo") @db.VarChar(20)
-  telefonoTrabajo  String?  @map("telefono_trabajo") @db.VarChar(20)
-  direccionCasa    String?  @map("direccion_casa") @db.VarChar(250)
-  direccionTrabajo String?  @map("direccion_trabajo") @db.VarChar(250)
-  creadoEn         DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+/// Perfil de riesgo del cliente, con su tasa.
+model Perfil {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String  @db.VarChar(80)
+  /// Porcentaje mensual: 3 significa 3 %.
+  tasa      Decimal @db.Decimal(8, 4)
+  activo    Boolean @default(true)
 
-  sucursal     Sucursal     @relation(fields: [sucursalId], references: [id])
-  cotizaciones Cotizacion[]
-  contratos    Contrato[]
+  empresa  Empresa   @relation(fields: [empresaId], references: [id])
+  clientes Cliente[]
+
+  @@unique([empresaId, nombre])
+  @@map("perfiles")
+}
+
+model Cliente {
+  id                  Int       @id @default(autoincrement())
+  empresaId           Int       @map("empresa_id")
+  sucursalId          Int       @map("sucursal_id")
+  nombre              String    @db.VarChar(250)
+  /// Puede faltar al cotizar, pero es obligatorio para firmar.
+  dui                 String?   @unique @db.VarChar(10)
+  nit                 String?   @db.VarChar(17)
+  celular             String?   @db.VarChar(20)
+  telefonoFijo        String?   @map("telefono_fijo") @db.VarChar(20)
+  telefonoTrabajo     String?   @map("telefono_trabajo") @db.VarChar(20)
+  direccionCasa       String?   @map("direccion_casa") @db.VarChar(250)
+  direccionTrabajo    String?   @map("direccion_trabajo") @db.VarChar(250)
+  perfilId            Int?      @map("perfil_id")
+  /// Tasa propia. Si está vacía, se usa la del perfil.
+  tasa                Decimal?  @db.Decimal(8, 4)
+  perfilMotivo        String?   @map("perfil_motivo") @db.VarChar(500)
+  perfilAsignadoPorId Int?      @map("perfil_asignado_por_id")
+  perfilAsignadoEn    DateTime? @map("perfil_asignado_en") @db.Timestamptz(3)
+  creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa           Empresa      @relation(fields: [empresaId], references: [id])
+  sucursal          Sucursal     @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  perfil            Perfil?      @relation(fields: [perfilId], references: [id])
+  perfilAsignadoPor Usuario?     @relation("perfilAsignadoPor", fields: [perfilAsignadoPorId], references: [id])
+  cotizaciones      Cotizacion[]
+  contratos         Contrato[]
 
   @@index([sucursalId, nombre])
   @@map("clientes")
 }
 
+/// La migración agrega un índice: no se repite aunque cambien las mayúsculas.
+model Modelo {
+  id              Int        @id @default(autoincrement())
+  empresaId       Int        @map("empresa_id")
+  marca           String     @db.VarChar(50)
+  nombre          String     @db.VarChar(80)
+  /// Si están vacíos, se usa la prima mínima del plan.
+  primaMinimaTipo TipoPrima? @map("prima_minima_tipo")
+  /// Porcentaje del precio o dólares, según el tipo.
+  primaMinima     Decimal?   @map("prima_minima") @db.Decimal(12, 2)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+  motos   Moto[]
+
+  @@map("modelos")
+}
+
 model Moto {
   id         Int        @id @default(autoincrement())
+  empresaId  Int        @map("empresa_id")
   sucursalId Int        @map("sucursal_id")
   chasis     String     @unique @db.VarChar(50)
   motor      String     @unique @db.VarChar(50)
-  marca      String     @db.VarChar(50)
-  modelo     String     @db.VarChar(80)
+  modeloId   Int        @map("modelo_id")
   anio       Int
   precio     Decimal    @db.Decimal(12, 2)
   estado     EstadoMoto @default(DISPONIBLE)
 
-  sucursal     Sucursal     @relation(fields: [sucursalId], references: [id])
+  empresa      Empresa      @relation(fields: [empresaId], references: [id])
+  sucursal     Sucursal     @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  modelo       Modelo       @relation(fields: [modeloId], references: [id])
   cotizaciones Cotizacion[]
   contratos    Contrato[]
 
@@ -147,7 +261,8 @@ model Moto {
 /// Condiciones que ajusta el administrador. Los contratos guardan su propia copia.
 model Plan {
   id                    Int     @id @default(autoincrement())
-  nombre                String  @unique @db.VarChar(80)
+  empresaId             Int     @map("empresa_id")
+  nombre                String  @db.VarChar(80)
   plazoMinimo           Int     @map("plazo_minimo")
   plazoMaximo           Int     @map("plazo_maximo")
   /// Porcentaje mensual sobre el monto financiado: 3 significa 3 %.
@@ -158,31 +273,42 @@ model Plan {
   gastosAdministrativos Decimal @map("gastos_administrativos") @db.Decimal(12, 2)
   activo                Boolean @default(true)
 
+  /// Solo en promociones: se ofrecen con tasa 0 entre estas fechas.
+  fechaInicio DateTime? @map("fecha_inicio") @db.Date
+  fechaFin    DateTime? @map("fecha_fin") @db.Date
+
+  empresa      Empresa      @relation(fields: [empresaId], references: [id])
   cotizaciones Cotizacion[]
 
+  @@unique([empresaId, nombre])
   @@map("planes")
 }
 
 model Cotizacion {
-  id                    Int      @id @default(autoincrement())
-  sucursalId            Int      @map("sucursal_id")
-  usuarioId             Int      @map("usuario_id")
-  clienteId             Int      @map("cliente_id")
-  motoId                Int      @map("moto_id")
-  planId                Int      @map("plan_id")
-  precio                Decimal  @db.Decimal(12, 2)
-  prima                 Decimal  @db.Decimal(12, 2)
-  montoFinanciado       Decimal  @map("monto_financiado") @db.Decimal(12, 2)
-  plazoMeses            Int      @map("plazo_meses")
-  tasa                  Decimal  @db.Decimal(8, 4)
-  primaMinimaPorcentaje Decimal  @map("prima_minima_porcentaje") @db.Decimal(5, 2)
-  moraPorcentaje        Decimal  @map("mora_porcentaje") @db.Decimal(5, 2)
-  gastosAdministrativos Decimal  @map("gastos_administrativos") @db.Decimal(12, 2)
-  cuota                 Decimal  @db.Decimal(12, 2)
-  totalIntereses        Decimal  @map("total_intereses") @db.Decimal(12, 2)
-  creadoEn              DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+  id                    Int           @id @default(autoincrement())
+  empresaId             Int           @map("empresa_id")
+  sucursalId            Int           @map("sucursal_id")
+  usuarioId             Int           @map("usuario_id")
+  clienteId             Int           @map("cliente_id")
+  motoId                Int           @map("moto_id")
+  planId                Int           @map("plan_id")
+  precio                Decimal       @db.Decimal(12, 2)
+  prima                 Decimal       @db.Decimal(12, 2)
+  montoFinanciado       Decimal       @map("monto_financiado") @db.Decimal(12, 2)
+  plazoMeses            Int           @map("plazo_meses")
+  tasa                  Decimal       @db.Decimal(8, 4)
+  metodoInteres         MetodoInteres @map("metodo_interes")
+  ivaPorcentaje         Decimal       @map("iva_porcentaje") @db.Decimal(5, 2)
+  /// En dólares.
+  primaMinima           Decimal       @map("prima_minima") @db.Decimal(12, 2)
+  moraPorcentaje        Decimal       @map("mora_porcentaje") @db.Decimal(5, 2)
+  gastosAdministrativos Decimal       @map("gastos_administrativos") @db.Decimal(12, 2)
+  cuota                 Decimal       @db.Decimal(12, 2)
+  totalIntereses        Decimal       @map("total_intereses") @db.Decimal(12, 2)
+  creadoEn              DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  sucursal Sucursal  @relation(fields: [sucursalId], references: [id])
+  empresa  Empresa   @relation(fields: [empresaId], references: [id])
+  sucursal Sucursal  @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
   usuario  Usuario   @relation(fields: [usuarioId], references: [id])
   cliente  Cliente   @relation(fields: [clienteId], references: [id])
   moto     Moto      @relation(fields: [motoId], references: [id])
@@ -196,6 +322,7 @@ model Cotizacion {
 /// La migración agrega un índice: una moto solo puede tener un contrato FIRMADO.
 model Contrato {
   id                    Int            @id @default(autoincrement())
+  empresaId             Int            @map("empresa_id")
   numero                Int            @unique @default(autoincrement())
   sucursalId            Int            @map("sucursal_id")
   usuarioId             Int            @map("usuario_id")
@@ -208,7 +335,10 @@ model Contrato {
   montoFinanciado       Decimal        @map("monto_financiado") @db.Decimal(12, 2)
   plazoMeses            Int            @map("plazo_meses")
   tasa                  Decimal        @db.Decimal(8, 4)
-  primaMinimaPorcentaje Decimal        @map("prima_minima_porcentaje") @db.Decimal(5, 2)
+  metodoInteres         MetodoInteres  @map("metodo_interes")
+  ivaPorcentaje         Decimal        @map("iva_porcentaje") @db.Decimal(5, 2)
+  /// En dólares.
+  primaMinima           Decimal        @map("prima_minima") @db.Decimal(12, 2)
   moraPorcentaje        Decimal        @map("mora_porcentaje") @db.Decimal(5, 2)
   gastosAdministrativos Decimal        @map("gastos_administrativos") @db.Decimal(12, 2)
   cuota                 Decimal        @db.Decimal(12, 2)
@@ -216,16 +346,21 @@ model Contrato {
   motivoAnulacion       String?        @map("motivo_anulacion") @db.VarChar(500)
   anuladoPorId          Int?           @map("anulado_por_id")
   anuladoEn             DateTime?      @map("anulado_en") @db.Timestamptz(3)
+  motivoRecogida        String?        @map("motivo_recogida") @db.VarChar(500)
+  recogidaPorId         Int?           @map("recogida_por_id")
+  recogidaEn            DateTime?      @map("recogida_en") @db.Timestamptz(3)
   creadoEn              DateTime       @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  sucursal   Sucursal   @relation(fields: [sucursalId], references: [id])
-  usuario    Usuario    @relation("vendedor", fields: [usuarioId], references: [id])
-  anuladoPor Usuario?   @relation("anuladoPor", fields: [anuladoPorId], references: [id])
-  cliente    Cliente    @relation(fields: [clienteId], references: [id])
-  moto       Moto       @relation(fields: [motoId], references: [id])
-  cotizacion Cotizacion @relation(fields: [cotizacionId], references: [id])
-  cuotas     Cuota[]
-  pagos      Pago[]
+  empresa     Empresa    @relation(fields: [empresaId], references: [id])
+  sucursal    Sucursal   @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  usuario     Usuario    @relation("vendedor", fields: [usuarioId], references: [id])
+  anuladoPor  Usuario?   @relation("anuladoPor", fields: [anuladoPorId], references: [id])
+  recogidaPor Usuario?   @relation("recogidaPor", fields: [recogidaPorId], references: [id])
+  cliente     Cliente    @relation(fields: [clienteId], references: [id])
+  moto        Moto       @relation(fields: [motoId], references: [id])
+  cotizacion  Cotizacion @relation(fields: [cotizacionId], references: [id])
+  cuotas      Cuota[]
+  pagos       Pago[]
 
   @@index([sucursalId, estado])
   @@index([clienteId])
@@ -254,6 +389,7 @@ model Cuota {
 
 model Pago {
   id                Int       @id @default(autoincrement())
+  empresaId         Int       @map("empresa_id")
   contratoId        Int       @map("contrato_id")
   sucursalId        Int       @map("sucursal_id")
   usuarioId         Int       @map("usuario_id")
@@ -273,7 +409,8 @@ model Pago {
   creadoEn          DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   contrato   Contrato    @relation(fields: [contratoId], references: [id])
-  sucursal   Sucursal    @relation(fields: [sucursalId], references: [id])
+  empresa    Empresa     @relation(fields: [empresaId], references: [id])
+  sucursal   Sucursal    @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
   usuario    Usuario     @relation("cajero", fields: [usuarioId], references: [id])
   anuladoPor Usuario?    @relation("pagoAnuladoPor", fields: [anuladoPorId], references: [id])
   cuotas     PagoCuota[]
@@ -301,6 +438,7 @@ model PagoCuota {
 
 model Auditoria {
   id         Int      @id @default(autoincrement())
+  empresaId  Int      @map("empresa_id")
   usuarioId  Int      @map("usuario_id")
   sucursalId Int?     @map("sucursal_id")
   accion     String   @db.VarChar(60)
@@ -310,7 +448,8 @@ model Auditoria {
   creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   usuario  Usuario   @relation(fields: [usuarioId], references: [id])
-  sucursal Sucursal? @relation(fields: [sucursalId], references: [id])
+  empresa  Empresa   @relation(fields: [empresaId], references: [id])
+  sucursal Sucursal? @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
 
   @@index([entidad, entidadId])
   @@map("auditoria")

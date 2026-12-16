@@ -13,7 +13,7 @@ import {
 } from 'class-validator';
 import { aTexto } from '../../common/dinero.js';
 import { EsDinero, PaginaDto, Recortar } from '../../common/validacion.js';
-import { EstadoMoto, type Moto } from '../../generated/prisma/client.js';
+import { EstadoMoto, type Prisma } from '../../generated/prisma/client.js';
 
 export class BuscarMotosDto extends PaginaDto {
   @IsOptional()
@@ -88,7 +88,18 @@ export class ListaMotos {
   total: number;
 }
 
-export const aMoto = (m: Moto): MotoRespuesta => ({
-  ...m,
+export const incluirEnMoto = { modelo: true } satisfies Prisma.MotoInclude;
+
+export const aMoto = (
+  m: Prisma.MotoGetPayload<{ include: typeof incluirEnMoto }>,
+): MotoRespuesta => ({
+  id: m.id,
+  sucursalId: m.sucursalId,
+  chasis: m.chasis,
+  motor: m.motor,
+  marca: m.modelo.marca,
+  modelo: m.modelo.nombre,
+  anio: m.anio,
   precio: aTexto(m.precio),
+  estado: m.estado,
 });

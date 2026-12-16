@@ -9,8 +9,8 @@ import {
 
 const d = (valor: string) => new Decimal(valor);
 const f = (valor: string) => new Date(valor);
-/** 5 %: con 80 de capital pendiente son 4.00 */
-const MORA = d('5');
+/** 5 % sin IVA: con 80 de capital pendiente son 4.00 */
+const MORA = { moraPorcentaje: d('5'), ivaPorcentaje: CERO };
 
 const cuota = (
   id: number,
@@ -40,6 +40,20 @@ describe('mora', () => {
     expect(estaEnMora(f('2026-01-05'), f('2026-01-31'))).toBe(false);
     expect(estaEnMora(f('2026-01-31'), f('2026-02-01'))).toBe(true);
     expect(estaEnMora(f('2026-12-20'), f('2027-01-01'))).toBe(true);
+  });
+
+  it.each([
+    ['26.33', '1.49'],
+    ['61.83', '3.49'],
+    ['66.00', '3.73'],
+    ['51.42', '2.91'],
+  ])('con IVA, %s de capital genera %s', (capital, mora) => {
+    const { mora: calculada } = pendienteDe(
+      cuota(1, '2026-09-10', { capital: d(capital) }),
+      { moraPorcentaje: d('5'), ivaPorcentaje: d('13') },
+      f('2026-11-10'),
+    );
+    expect(calculada.toFixed(2)).toBe(mora);
   });
 
   it('no se cobra en una cuota pagada ni dos veces en la misma cuota', () => {

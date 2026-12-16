@@ -21,21 +21,26 @@ Código relacionado: `src/modules/planes/calculo-credito.ts` y `src/modules/pago
 ## Preguntar al cliente
 
 - [ ] **El interés es fijo.** Cada mes se cobra el 3 % del monto financiado, aunque el saldo baje.
-  - Ejemplo: $700 a 18 meses son $38.89 de capital + $21.00 de interés = $59.89 al mes.
-  - Hoy el sistema: lo calcula así, igual que el sistema anterior.
+  - Ejemplo con IVA: $1,354 a 12 meses son $112.83 de capital + $45.90 de interés = $158.73 al mes.
+  - Hoy el sistema: lo calcula así, igual que tres contratos reales de 2026.
   - Respuesta:
 - [ ] **La tasa del 3 % es la misma para todos los plazos.** La calculadora anterior muestra «Tasa de interés» y «Tasa aplicada». ¿Alguna vez son distintas?
   - Hoy el sistema: usa 3 % de 4 a 24 meses y 0 % a 3 meses.
   - Respuesta:
-- [ ] **La mora es el 5 % del capital pendiente de cada cuota vencida, una sola vez.** ¿Vuelve a cobrarse si pasan más meses sin pagar?
-  - Ejemplo: si faltan $25.55 de capital, la mora es $1.28.
+- [ ] **La mora es el 5 % del capital pendiente de cada cuota vencida, más IVA, una sola vez.** El sistema anterior la cobra otra vez después de un pago parcial. ¿Es a propósito?
+  - Ejemplo: si faltan $61.83 de capital, la mora es $3.49.
   - Hoy el sistema: la cobra una sola vez por cuota.
   - Respuesta:
 - [ ] **¿Desde qué día hay mora?** ¿Hay días de gracia?
+  - En el sistema anterior: 6 pagos tardíos del mismo mes llevaron mora, uno con 1 día de atraso. Otros dos, con 1 y 2 días, no.
   - Hoy el sistema: desde el primer día del mes siguiente al vencimiento. Una cuota del 5 de enero tiene mora desde el 1 de febrero.
   - Respuesta:
 - [ ] **Los gastos administrativos son $35.** ¿Es siempre el mismo monto? ¿Cubre la escritura?
   - Hoy el sistema: los resta de la prima, por lo que aumentan lo financiado.
+  - Respuesta:
+
+- [ ] **¿Cuál es el tope legal de interés vigente?** ¿Es una tasa anual? ¿Cambia según el monto?
+  - Hoy el sistema: puede guardarlo, pero está vacío y no bloquea nada.
   - Respuesta:
 
 ## Verificar en el equipo

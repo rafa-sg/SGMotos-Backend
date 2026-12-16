@@ -3,9 +3,13 @@ import { aAnulacion, AnulacionRespuesta } from '../../common/anulacion.dto.js';
 import { aTexto, CERO, sumar } from '../../common/dinero.js';
 import { fechaATexto, hoy } from '../../common/fechas.js';
 import { PaginaDto } from '../../common/validacion.js';
-import { EstadoContrato, type Prisma } from '../../generated/prisma/client.js';
+import {
+  EstadoContrato,
+  MetodoInteres,
+  type Prisma,
+} from '../../generated/prisma/client.js';
 import { aCliente, ClienteRespuesta } from '../clientes/clientes.dto.js';
-import { aMoto, MotoRespuesta } from '../motos/motos.dto.js';
+import { aMoto, incluirEnMoto, MotoRespuesta } from '../motos/motos.dto.js';
 import { estaEnMora, pendienteDe, totalDe } from '../pagos/aplicar-pago.js';
 
 export class BuscarContratosDto extends PaginaDto {
@@ -57,8 +61,13 @@ export class ContratoRespuesta {
   gastosAdministrativos: string;
   montoFinanciado: string;
   plazoMeses: number;
+  /** Porcentaje mensual, sin IVA */
   tasa: string;
+  /** Sin IVA */
   moraPorcentaje: string;
+  metodoInteres: MetodoInteres;
+  /** Ya está sumado en el interés y la mora */
+  ivaPorcentaje: string;
   cuota: string;
   capitalRestante: string;
   /** Capital, interés y mora de las cuotas que ya vencieron */
@@ -76,7 +85,7 @@ export class ContratoRespuesta {
 
 export const incluirEnContrato = {
   cliente: true,
-  moto: true,
+  moto: { include: incluirEnMoto },
   usuario: { select: { nombre: true } },
   anuladoPor: { select: { nombre: true } },
   cuotas: { orderBy: { numero: 'asc' } },
@@ -88,11 +97,9 @@ export function aContrato(
   const fecha = hoy();
   const cobrable = c.estado === 'FIRMADO';
   const cuotas = c.cuotas.map((cuota) => {
-    const pendiente = pendienteDe(
-      cuota,
-      cobrable ? c.moraPorcentaje : CERO,
-      fecha,
-    );
+    const pendiente = pendienteDe(cuota, c, fecha);
+    // Solo los contratos vigentes generan mora.
+    if (!cobrable) pendiente.mora = CERO;
     const total = totalDe(pendiente);
     return { cuota, pendiente, total, pagada: total.isZero() };
   });
@@ -117,6 +124,8 @@ export function aContrato(
     plazoMeses: c.plazoMeses,
     tasa: c.tasa.toString(),
     moraPorcentaje: c.moraPorcentaje.toString(),
+    metodoInteres: c.metodoInteres,
+    ivaPorcentaje: c.ivaPorcentaje.toString(),
     cuota: aTexto(c.cuota),
     capitalRestante: aTexto(sumar(cuotas.map((x) => x.pendiente.capital))),
     moraPendiente: aTexto(sumar(cuotas.map((x) => x.pendiente.mora))),

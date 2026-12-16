@@ -10,7 +10,7 @@ import { alcance, type UsuarioSesion } from '../../common/sesion.js';
 import { Prisma, type Cuota } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
-import { aplicarPago } from './aplicar-pago.js';
+import { aplicarPago, type Mora } from './aplicar-pago.js';
 import {
   incluirEnPago,
   type DesglosePago,
@@ -205,6 +205,7 @@ export class PagosService {
     const pago = await tx.pago.create({
       data: {
         contratoId,
+        empresaId: contrato.empresaId,
         sucursalId: contrato.sucursalId,
         usuarioId: usuario.id,
         claveIdempotencia: dto.claveIdempotencia,
@@ -238,7 +239,7 @@ export class PagosService {
   }
 
   private desglosar(
-    contrato: { estado: string; moraPorcentaje: Decimal; cuotas: Cuota[] },
+    contrato: Mora & { estado: string; cuotas: Cuota[] },
     monto: Decimal,
   ) {
     if (contrato.estado !== 'FIRMADO') {
@@ -250,7 +251,7 @@ export class PagosService {
     const { sobrante, ...reparto } = aplicarPago(
       contrato.cuotas,
       monto,
-      contrato.moraPorcentaje,
+      contrato,
       hoy(),
     );
     if (!sobrante.isZero()) {

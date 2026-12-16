@@ -1,4 +1,5 @@
 import { CERO, Decimal, redondear, sumar } from '../../common/dinero.js';
+import { conIva } from '../planes/calculo-credito.js';
 
 export interface CuotaCobrable {
   id: number;
@@ -8,6 +9,12 @@ export interface CuotaCobrable {
   capitalPagado: Decimal;
   interesPagado: Decimal;
   moraPagada: Decimal;
+}
+
+/** Condiciones de mora que guarda el contrato. */
+export interface Mora {
+  moraPorcentaje: Decimal;
+  ivaPorcentaje: Decimal;
 }
 
 export interface Montos {
@@ -28,11 +35,11 @@ export const totalDe = (m: Montos): Decimal =>
 
 /**
  * Lo que falta pagar de una cuota. La mora es un porcentaje del capital
- * pendiente, una sola vez: lo ya cobrado de mora se descuenta.
+ * pendiente más IVA, una sola vez: lo ya cobrado de mora se descuenta.
  */
 export function pendienteDe(
   cuota: CuotaCobrable,
-  moraPorcentaje: Decimal,
+  condiciones: Mora,
   hoy: Date,
 ): Montos {
   const capital = cuota.capital.minus(cuota.capitalPagado);
@@ -42,9 +49,13 @@ export function pendienteDe(
     estaEnMora(cuota.fechaVencimiento, hoy);
   const mora = debeMora
     ? Decimal.max(
-        redondear(capital.times(moraPorcentaje).div(100)).minus(
-          cuota.moraPagada,
-        ),
+        redondear(
+          capital
+            .times(
+              conIva(condiciones.moraPorcentaje, condiciones.ivaPorcentaje),
+            )
+            .div(100),
+        ).minus(cuota.moraPagada),
         CERO,
       )
     : CERO;
@@ -58,7 +69,7 @@ export function pendienteDe(
 export function aplicarPago(
   cuotas: CuotaCobrable[],
   monto: Decimal,
-  moraPorcentaje: Decimal,
+  condiciones: Mora,
   hoy: Date,
 ) {
   const aplicaciones: ({ cuotaId: number } & Montos)[] = [];
@@ -66,7 +77,7 @@ export function aplicarPago(
 
   for (const cuota of cuotas) {
     if (resto.isZero()) break;
-    const pendiente = pendienteDe(cuota, moraPorcentaje, hoy);
+    const pendiente = pendienteDe(cuota, condiciones, hoy);
     if (totalDe(pendiente).isZero()) continue;
 
     const mora = Decimal.min(resto, pendiente.mora);

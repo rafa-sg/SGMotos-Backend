@@ -46,7 +46,7 @@ export class ReportesService {
         sucursal,
         usuario: nombre,
         cliente: nombre,
-        moto: { select: { marca: true, modelo: true } },
+        moto: { select: { modelo: true } },
         cotizacion: { select: { totalIntereses: true } },
       },
       orderBy: [{ fechaFirma: 'asc' }, { id: 'asc' }],
@@ -68,7 +68,7 @@ export class ReportesService {
           fechaFirma: fechaATexto(c.fechaFirma),
           vendedor: c.usuario.nombre,
           cliente: c.cliente.nombre,
-          moto: `${c.moto.marca} ${c.moto.modelo}`,
+          moto: `${c.moto.modelo.marca} ${c.moto.modelo.nombre}`,
           plazoMeses: c.plazoMeses,
         },
       })),
@@ -140,6 +140,7 @@ export class ReportesService {
           select: {
             numero: true,
             moraPorcentaje: true,
+            ivaPorcentaje: true,
             sucursal,
             cliente: { select: { nombre: true, celular: true } },
           },
@@ -150,7 +151,7 @@ export class ReportesService {
     return armarReporte(
       ['capital', 'interes', 'mora', 'total'],
       cuotas.map(({ contrato, ...cuota }) => {
-        const pendiente = pendienteDe(cuota, contrato.moraPorcentaje, fecha);
+        const pendiente = pendienteDe(cuota, contrato, fecha);
         return {
           sucursal: contrato.sucursal,
           montos: { ...pendiente, total: totalDe(pendiente) },
@@ -169,11 +170,11 @@ export class ReportesService {
   }
 
   private sucursalDe(usuario: UsuarioSesion, pedida?: number) {
-    const propia = alcance(usuario).sucursalId;
+    const { empresaId, sucursalId: propia } = alcance(usuario);
     if (propia !== undefined && pedida !== undefined && pedida !== propia) {
       throw new ForbiddenException('Solo puedes ver tu sucursal');
     }
-    return { sucursalId: propia ?? pedida };
+    return { empresaId, sucursalId: propia ?? pedida };
   }
 
   private limites(filtro: FiltroVencidasDto) {

@@ -22,11 +22,16 @@ Código relacionado: `src/modules/cotizaciones/`, `clientes/`, `motos/`, `planes
 
 ### Cotización
 
-- [ ] **¿Cuál es la prima mínima?** ¿Es un porcentaje o un monto?
+- [ ] **¿Cuál es la prima mínima de cada modelo?** ¿Es un porcentaje o un monto?
   - Hoy el sistema: 10 % del precio. **Es un valor inventado.**
   - Respuesta:
 - [ ] **¿El plan de 3 meses sin intereses también paga los $35 de gastos?**
   - Hoy el sistema: sí.
+  - Respuesta:
+- [ ] **¿Se seguirán haciendo contratos a 1, 2, 30 o 36 meses?** En 2026 hubo 10 a 1 o 2 meses, y 2 a 30 o 36.
+  - Hoy el sistema: ofrece 3 meses y de 4 a 24.
+  - Respuesta:
+- [ ] **¿Qué fechas de inicio y fin tiene la promoción de 3 meses?**
   - Respuesta:
 - [ ] **¿Quién puede marcar «Sin gastos»?**
   - Hoy el sistema: cualquiera que cotice.

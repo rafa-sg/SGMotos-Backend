@@ -12,6 +12,7 @@ export interface UsuarioSesion {
   usuario: string;
   nombre: string;
   rol: string;
+  empresaId: number;
   sucursalId: number | null;
   todasLasSucursales: boolean;
   permisos: string[];
@@ -33,13 +34,17 @@ export const UsuarioActual = createParamDecorator(
 );
 
 /**
- * Filtro de sucursal. Toda consulta de datos del negocio debe incluirlo,
- * para que un vendedor no vea ni toque registros de otra sucursal.
+ * Filtro de empresa y sucursal. Toda consulta de datos del negocio debe
+ * incluirlo, para que nadie vea ni toque registros que no le corresponden.
  */
-export function alcance(usuario: UsuarioSesion): { sucursalId?: number } {
-  if (usuario.todasLasSucursales) return {};
+export function alcance(usuario: UsuarioSesion): {
+  empresaId: number;
+  sucursalId?: number;
+} {
+  const { empresaId } = usuario;
+  if (usuario.todasLasSucursales) return { empresaId };
   if (usuario.sucursalId === null) {
     throw new ForbiddenException('Tu usuario no tiene una sucursal asignada');
   }
-  return { sucursalId: usuario.sucursalId };
+  return { empresaId, sucursalId: usuario.sucursalId };
 }
