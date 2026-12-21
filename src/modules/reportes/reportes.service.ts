@@ -18,6 +18,7 @@ import type {
   FiltroReporteDto,
   FiltroVencidasDto,
   ReporteCobros,
+  ReportePorVencer,
   ReporteVencidas,
   ReporteVentas,
 } from './reportes.dto.js';
@@ -163,6 +164,65 @@ export class ReportesService {
             cuota: cuota.numero,
             fechaVencimiento: fechaATexto(cuota.fechaVencimiento),
             diasVencida: diasEntre(cuota.fechaVencimiento, fecha),
+          },
+        };
+      }),
+    );
+  }
+
+  /**
+   * Cuotas impagas que vencen de hoy en adelante, para avisar al cliente. Sin
+   * fechas, los próximos 30 días.
+   */
+  async cuotasPorVencer(
+    usuario: UsuarioSesion,
+    filtro: FiltroVencidasDto,
+  ): Promise<ReportePorVencer> {
+    const fecha = hoy();
+    const limites = this.limites(filtro);
+    const desde =
+      limites.desde && limites.desde > fecha ? limites.desde : fecha;
+    const hasta = limites.hasta ?? sumarDias(fecha, 30);
+    if (diasEntre(desde, hasta) >= DIAS_MAXIMOS) {
+      throw new BadRequestException('El reporte abarca como máximo un año');
+    }
+    const cuotas = await this.prisma.cuota.findMany({
+      where: {
+        contrato: {
+          ...this.sucursalDe(usuario, filtro.sucursalId),
+          estado: 'FIRMADO',
+        },
+        fechaVencimiento: { gte: desde, lte: hasta },
+        capitalPagado: { lt: this.prisma.cuota.fields.capital },
+      },
+      include: {
+        contrato: {
+          select: {
+            numero: true,
+            moraPorcentaje: true,
+            ivaPorcentaje: true,
+            sucursal,
+            cliente: { select: { nombre: true, celular: true } },
+          },
+        },
+      },
+      orderBy: [{ fechaVencimiento: 'asc' }, { id: 'asc' }],
+    });
+    return armarReporte(
+      ['capital', 'interes', 'mora', 'total'],
+      cuotas.map(({ contrato, ...cuota }) => {
+        const pendiente = pendienteDe(cuota, contrato, fecha);
+        return {
+          sucursal: contrato.sucursal,
+          montos: { ...pendiente, total: totalDe(pendiente) },
+          detalle: {
+            contratoId: cuota.contratoId,
+            numeroContrato: contrato.numero,
+            cliente: contrato.cliente.nombre,
+            celular: contrato.cliente.celular,
+            cuota: cuota.numero,
+            fechaVencimiento: fechaATexto(cuota.fechaVencimiento),
+            diasParaVencer: diasEntre(fecha, cuota.fechaVencimiento),
           },
         };
       }),

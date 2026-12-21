@@ -14,9 +14,9 @@ import {
   UsuarioActual,
   type UsuarioSesion,
 } from '../../common/sesion.js';
-import { PaginaDto } from '../../common/validacion.js';
 import {
   aCliente,
+  BuscarClientesDto,
   ClienteRespuesta,
   CrearClienteDto,
   EditarClienteDto,
@@ -34,10 +34,9 @@ export class ClientesController {
   @Permiso('clientes.ver')
   async listar(
     @UsuarioActual() usuario: UsuarioSesion,
-    @Query() filtros: PaginaDto,
+    @Query() filtros: BuscarClientesDto,
   ): Promise<ListaClientes> {
-    const { datos, total } = await this.clientes.listar(usuario, filtros);
-    return { datos: datos.map(aCliente), total };
+    return this.clientes.listar(usuario, filtros);
   }
 
   @Get(':id')

@@ -13,8 +13,6 @@ import {
 } from '../src/common/fechas.js';
 import {
   PERMISOS,
-  PERMISOS_CAJERO,
-  PERMISOS_GERENTE,
   PERMISOS_VENDEDOR,
   type CodigoPermiso,
 } from '../src/common/permisos.js';
@@ -44,7 +42,6 @@ const corrida = randomUUID().slice(0, 8);
 let serie = randomInt(90_000_000);
 type Agente = ReturnType<typeof request.agent>;
 let admin: Agente, vendedor1: Agente, vendedor2: Agente, soloLectura: Agente;
-let gerente: Agente, cajero: Agente;
 
 async function entrar(usuario: string) {
   const agente = request.agent(app.getHttpServer());
@@ -154,8 +151,6 @@ beforeAll(async () => {
     });
   const rolAdmin = await rol('Administrador', true, PERMISOS);
   const rolVendedor = await rol('Vendedor', false, PERMISOS_VENDEDOR);
-  const rolGerente = await rol('Gerente', false, PERMISOS_GERENTE);
-  const rolCajero = await rol('Cajero', false, PERMISOS_CAJERO);
   const rolLectura = await rol('Lectura', false, ['contratos.ver']);
 
   sucursales = [];
@@ -182,8 +177,6 @@ beforeAll(async () => {
         rolId: rolVendedor.id,
         sucursalId: sucursales[1],
       },
-      { usuario: 'gerente', rolId: rolGerente.id, sucursalId: sucursales[0] },
-      { usuario: 'cajero', rolId: rolCajero.id, sucursalId: sucursales[0] },
       { usuario: 'lectura', rolId: rolLectura.id, sucursalId: sucursales[0] },
     ].map((u) => ({
       ...u,
@@ -223,8 +216,6 @@ beforeAll(async () => {
   vendedor1 = await entrar('vendedor1');
   vendedor2 = await entrar('vendedor2');
   soloLectura = await entrar('lectura');
-  gerente = await entrar('gerente');
-  cajero = await entrar('cajero');
 });
 
 afterAll(() => app?.close());
@@ -571,86 +562,36 @@ describe('permisos y sucursales, llamando a la API directamente', () => {
     await soloLectura.get('/clientes').expect(403);
   });
 
-  it('el gerente administra motos y cotizaciones de su sucursal, pero no anula', async () => {
-    const motoId = await crearMoto();
-    await gerente
-      .patch(`/motos/${motoId}`)
-      .send({ precio: '1200.00' })
-      .expect(200);
-    serie++;
-    const nueva = {
-      chasis: `CH${corrida}${serie}`,
-      motor: `MO${corrida}${serie}`,
-      marca: 'Marca',
-      modelo: 'Modelo',
-      anio: 2027,
-      precio: '1500.00',
-    };
-    await gerente
-      .post('/motos')
-      .send({ ...nueva, sucursalId: sucursales[1] })
-      .expect(403);
-    const r = await gerente.post('/motos').send(nueva).expect(201);
-    expect(r.body).toMatchObject({ sucursalId: sucursales[0] });
-
-    const ajena = await crearMoto(sucursales[1]);
-    await gerente.get(`/motos/${ajena}`).expect(404);
-    await gerente.patch(`/motos/${ajena}`).send({ precio: '1.00' }).expect(404);
-
+  it('el vendedor cobra en su sucursal, pero no elimina, anula ni cambia planes', async () => {
     const cotizacion = await cotizar();
-    await gerente.delete(`/cotizaciones/${cotizacion.id}`).expect(204);
+    await vendedor1.delete(`/cotizaciones/${cotizacion.id}`).expect(403);
+    await admin.delete(`/cotizaciones/${cotizacion.id}`).expect(204);
 
-    const { id } = await firmar();
-    const pago = await cobrar(gerente, id, '10.00').expect(201);
+    const { id, cuotas } = await firmar();
+    const pago = await cobrar(vendedor1, id, cuotas[0].monto).expect(201);
     const pagoId = (pago.body as { id: number }).id;
     const motivo = 'Motivo de prueba';
-    await gerente.post(`/pagos/${pagoId}/anular`).send({ motivo }).expect(403);
-    await gerente.post(`/contratos/${id}/anular`).send({ motivo }).expect(403);
-    await gerente.post('/planes').send({}).expect(403);
-    await gerente.patch('/planes/1').send({}).expect(403);
-  });
-
-  it('el cajero cobra en su sucursal y no hace nada más', async () => {
-    const { id, cliente, cuotas } = await firmar();
-    await cajero.get(`/contratos/${id}`).expect(200);
-    await cajero.get('/clientes').query({ buscar: cliente.dui }).expect(200);
-    await cajero
-      .post(`/contratos/${id}/pagos/calcular`)
-      .send({ monto: cuotas[0].monto })
-      .expect(200);
-    const pago = await cobrar(cajero, id, cuotas[0].monto).expect(201);
-    const pagoId = (pago.body as { id: number }).id;
-    await cajero.get(`/pagos/${pagoId}`).expect(200);
-
-    const { id: cotizacionId } = await cotizar({ dui: siguienteDui() });
-    const motivo = 'Motivo de prueba';
-    const hoyTexto = fechaATexto(hoy());
-    await cajero.post(`/pagos/${pagoId}/anular`).send({ motivo }).expect(403);
-    await cajero.post(`/contratos/${id}/anular`).send({ motivo }).expect(403);
-    await cajero.post('/clientes').send({ nombre: 'Persona' }).expect(403);
-    await cajero.post('/cotizaciones/calcular').send({}).expect(403);
-    await cajero.post('/cotizaciones').send({}).expect(403);
-    await cajero
-      .post(`/cotizaciones/${cotizacionId}/firmar`)
-      .send({})
+    await vendedor1
+      .post(`/pagos/${pagoId}/anular`)
+      .send({ motivo })
       .expect(403);
-    await cajero.delete(`/cotizaciones/${cotizacionId}`).expect(403);
-    await cajero.get('/motos').expect(403);
-    await cajero
-      .get('/reportes/cobros')
-      .query({ desde: hoyTexto, hasta: hoyTexto })
+    await vendedor1
+      .post(`/contratos/${id}/anular`)
+      .send({ motivo })
       .expect(403);
+    await vendedor1.post('/planes').send({}).expect(403);
+    await vendedor1.patch('/configuracion').send({}).expect(403);
 
-    // El mismo cajero, en otra sucursal, no encuentra el contrato.
+    // El mismo vendedor, en otra sucursal, no encuentra el contrato.
     const cambiarSucursal = (sucursalId: number) =>
       prisma.usuario.update({
-        where: { usuario: `cajero-${corrida}` },
+        where: { usuario: `vendedor1-${corrida}` },
         data: { sucursalId },
       });
     await cambiarSucursal(sucursales[1]);
     try {
-      await cajero.get(`/contratos/${id}`).expect(404);
-      await cobrar(cajero, id, '10.00').expect(404);
+      await vendedor1.get(`/contratos/${id}`).expect(404);
+      await cobrar(vendedor1, id, '10.00').expect(404);
     } finally {
       await cambiarSucursal(sucursales[0]);
     }

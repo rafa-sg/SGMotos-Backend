@@ -10,6 +10,7 @@ import { alcance, type UsuarioSesion } from '../../common/sesion.js';
 import { Prisma, type Cuota } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
+import { revisarMesAbierto } from '../caja/caja.service.js';
 import { aplicarPago, type Mora } from './aplicar-pago.js';
 import {
   incluirEnPago,
@@ -101,6 +102,7 @@ export class PagosService {
       if (pago.contrato.estado === 'ANULADO') {
         throw new ConflictException('El contrato está anulado');
       }
+      await revisarMesAbierto(tx, pago.sucursalId, pago.creadoEn);
       // Los pagos posteriores se repartieron contando con este.
       const ultimo = await tx.pago.findFirst({
         where: { contratoId: pago.contratoId, anuladoEn: null },

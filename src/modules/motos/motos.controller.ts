@@ -1,7 +1,9 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Patch,
@@ -68,5 +70,16 @@ export class MotosController {
     @Body() dto: EditarMotoDto,
   ): Promise<MotoRespuesta> {
     return aMoto(await this.motos.editar(usuario, id, dto));
+  }
+
+  /** Borra una moto disponible que nunca se cotizó. Si tiene historia responde 409 */
+  @Delete(':id')
+  @HttpCode(204)
+  @Permiso('motos.editar')
+  eliminar(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<void> {
+    return this.motos.eliminar(usuario, id);
   }
 }

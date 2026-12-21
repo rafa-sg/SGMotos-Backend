@@ -17,7 +17,7 @@ La primera vez, copia `.env.example` como `.env` y cambia las contraseñas.
 pnpm install
 pnpm db:up       # PostgreSQL en el puerto 5434
 pnpm db:migrate  # crea las tablas
-pnpm db:seed     # datos inventados: admin, gerente1, cajero1 y vendedor1 a 3
+pnpm db:seed     # datos inventados: admin y vendedor1 a 3
 pnpm start:dev   # Swagger en http://localhost:3001/docs
 pnpm test
 pnpm test:e2e    # necesita la base encendida
@@ -36,6 +36,11 @@ la base sin borrarlos. Solo Rodrigo cambia las tablas, siempre con una migració
 - `src/prisma/`: conexión a la base de datos
 - `prisma/`: esquema y migraciones
 - `test/`: pruebas de la API completa
+
+## Arquitectura
+
+[`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) explica cómo está armada la API:
+capas, convenciones, flujo de una petición, modelo de datos, rutas y lo que falta.
 
 ## Reglas
 

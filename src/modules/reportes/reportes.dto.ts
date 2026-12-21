@@ -138,3 +138,27 @@ export class ReporteVencidas {
   porSucursal: VencidasPorSucursal[];
   detalle: VencidaDetalle[];
 }
+
+export class PorVencerDetalle {
+  contratoId: number;
+  numeroContrato: number;
+  sucursal: string;
+  cliente: string;
+  celular: string | null;
+  cuota: number;
+  fechaVencimiento: string;
+  /** 0 si vence hoy */
+  diasParaVencer: number;
+  capital: string;
+  interes: string;
+  /** Siempre 0: todavía no vence */
+  mora: string;
+  total: string;
+}
+
+export class ReportePorVencer {
+  total: TotalesVencidas;
+  /** Solo las sucursales con datos */
+  porSucursal: VencidasPorSucursal[];
+  detalle: PorVencerDetalle[];
+}

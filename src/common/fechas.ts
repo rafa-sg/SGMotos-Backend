@@ -30,3 +30,18 @@ export const diasEntre = (desde: Date, hasta: Date): number =>
 /** Instante en que empieza ese día en El Salvador, que es siempre UTC-6. */
 export const inicioDelDia = (fecha: Date): Date =>
   new Date(`${fechaATexto(fecha)}T00:00:00-06:00`);
+
+/** Año y mes (1 a 12) en El Salvador de un instante. */
+export function mesDe(instante: Date): { anio: number; mes: number } {
+  const [anio, mes] = formato.format(instante).split('-').map(Number);
+  return { anio, mes };
+}
+
+/** Primer y último día de un mes, como las columnas DATE. */
+export const diasDelMes = (anio: number, mes: number) => ({
+  primero: new Date(Date.UTC(anio, mes - 1, 1)),
+  ultimo: new Date(Date.UTC(anio, mes, 0)),
+});
+
+/** Fecha en El Salvador de un instante, como AAAA-MM-DD. */
+export const fechaLocal = (instante: Date): string => formato.format(instante);

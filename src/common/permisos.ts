@@ -4,6 +4,8 @@ export const PERMISOS = [
   'clientes.editar',
   'motos.ver',
   'motos.editar',
+  'articulos.ver',
+  'articulos.editar',
   'planes.ver',
   'planes.editar',
   'cotizaciones.ver',
@@ -16,32 +18,29 @@ export const PERMISOS = [
   'pagos.registrar',
   'pagos.anular',
   'reportes.ver',
+  'usuarios.administrar',
+  'sucursales.editar',
+  'caja.cerrar',
+  'facturas.ver',
+  'facturas.crear',
 ] as const;
 
 export type CodigoPermiso = (typeof PERMISOS)[number];
 
-const sin = (
-  permisos: readonly CodigoPermiso[],
-  ...quitar: CodigoPermiso[]
-): readonly CodigoPermiso[] => permisos.filter((p) => !quitar.includes(p));
-
-// El administrador tiene todos. Los demás solo ven su sucursal.
-export const PERMISOS_GERENTE = sin(
-  PERMISOS,
-  'planes.editar',
-  'contratos.anular',
-  'pagos.anular',
-);
-
-export const PERMISOS_VENDEDOR = sin(
-  PERMISOS_GERENTE,
-  'motos.editar',
-  'cotizaciones.eliminar',
-);
-
-export const PERMISOS_CAJERO: readonly CodigoPermiso[] = [
+// Regla G5: el administrador tiene todos y ve todas las sucursales.
+// El vendedor solo ve la suya.
+export const PERMISOS_VENDEDOR: readonly CodigoPermiso[] = [
   'clientes.ver',
+  'clientes.crear',
+  'clientes.editar',
+  'motos.ver',
+  'articulos.ver',
+  'planes.ver',
+  'cotizaciones.ver',
+  'cotizaciones.crear',
   'contratos.ver',
+  'contratos.firmar',
   'pagos.ver',
   'pagos.registrar',
+  'reportes.ver',
 ];
