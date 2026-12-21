@@ -5,7 +5,7 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { aTexto, CERO } from '../../common/dinero.js';
+import { aTexto } from '../../common/dinero.js';
 import { fechaATexto, hoy, sumarMeses } from '../../common/fechas.js';
 import { alcance, type UsuarioSesion } from '../../common/sesion.js';
 import { aPagina } from '../../common/validacion.js';
@@ -18,7 +18,9 @@ import {
   calcularCredito,
   calcularPrimaMinima,
 } from '../planes/calculo-credito.js';
+import { estadoDeCuenta } from './estado-de-cuenta.js';
 import {
+  aProximaCuota,
   incluirEnContrato,
   type BuscarContratosDto,
   type ListaContratos,
@@ -35,37 +37,43 @@ export class ContratosService {
     const where: Prisma.ContratoWhereInput = {
       ...alcance(usuario),
       estado: filtros.estado,
+      clienteId: filtros.clienteId,
       ...(filtros.buscar && { cliente: buscarCliente(filtros.buscar) }),
     };
     const [contratos, total] = await Promise.all([
       this.prisma.contrato.findMany({
         where,
-        include: { cliente: true },
+        include: {
+          cliente: true,
+          moto: { include: { modelo: true } },
+          cuotas: { orderBy: { numero: 'asc' } },
+        },
         orderBy: { id: 'asc' },
         ...aPagina(filtros),
       }),
       this.prisma.contrato.count({ where }),
     ]);
-    const sumas = await this.prisma.cuota.groupBy({
-      by: ['contratoId'],
-      where: { contratoId: { in: contratos.map((c) => c.id) } },
-      _sum: { capital: true, capitalPagado: true },
-    });
-    const restantes = new Map(
-      sumas.map(({ contratoId, _sum }) => [
-        contratoId,
-        (_sum.capital ?? CERO).minus(_sum.capitalPagado ?? CERO),
-      ]),
-    );
+    const fecha = hoy();
     return {
-      datos: contratos.map((c) => ({
-        id: c.id,
-        numero: c.numero,
-        fechaFirma: fechaATexto(c.fechaFirma),
-        estado: c.estado,
-        cliente: aCliente(c.cliente),
-        capitalRestante: aTexto(restantes.get(c.id) ?? CERO),
-      })),
+      datos: contratos.map((c) => {
+        const cuenta = estadoDeCuenta(c, fecha);
+        const { moto } = c;
+        return {
+          id: c.id,
+          numero: c.numero,
+          fechaFirma: fechaATexto(c.fechaFirma),
+          estado: c.estado,
+          sucursalId: c.sucursalId,
+          cliente: aCliente(c.cliente),
+          moto: `${moto.modelo.marca} ${moto.modelo.nombre} ${moto.anio}`,
+          cuota: aTexto(c.cuota),
+          plazoMeses: c.plazoMeses,
+          capitalRestante: aTexto(cuenta.capitalRestante),
+          exigibleHoy: aTexto(cuenta.exigibleHoy),
+          diasAtraso: cuenta.diasAtraso,
+          proximaCuota: aProximaCuota(cuenta.proxima),
+        };
+      }),
       total,
     };
   }

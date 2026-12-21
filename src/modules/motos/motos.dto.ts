@@ -1,5 +1,5 @@
 import { PartialType } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
@@ -19,6 +19,27 @@ export class BuscarMotosDto extends PaginaDto {
   @IsOptional()
   @IsEnum(EstadoMoto)
   estado?: EstadoMoto;
+
+  /** Solo la usa quien ve todas las sucursales */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  sucursalId?: number;
+
+  /** Marca exacta, sin distinguir mayúsculas */
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MaxLength(50)
+  marca?: string;
+
+  /** Modelo exacto, sin distinguir mayúsculas */
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MaxLength(80)
+  modelo?: string;
 }
 
 /** Sin espacios y en mayúsculas, para que "abc 1" y "ABC1" sean el mismo. */

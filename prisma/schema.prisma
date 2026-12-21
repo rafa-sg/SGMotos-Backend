@@ -47,10 +47,13 @@ model Empresa {
   planes        Plan[]
   clientes      Cliente[]
   motos         Moto[]
+  articulos     Articulo[]
   cotizaciones  Cotizacion[]
   contratos     Contrato[]
   pagos         Pago[]
   auditoria     Auditoria[]
+  cierresCaja   CierreCaja[]
+  facturas      Factura[]
 
   @@map("empresas")
 }
@@ -80,21 +83,38 @@ model TopeLegal {
 }
 
 model Sucursal {
-  id        Int     @id @default(autoincrement())
-  empresaId Int     @map("empresa_id")
-  nombre    String  @db.VarChar(80)
-  direccion String? @db.VarChar(250)
-  telefono  String? @db.VarChar(20)
-  activa    Boolean @default(true)
+  id           Int      @id @default(autoincrement())
+  empresaId    Int      @map("empresa_id")
+  nombre       String   @db.VarChar(80)
+  direccion    String?  @db.VarChar(250)
+  telefono     String?  @db.VarChar(20)
+  whatsapp     String?  @db.VarChar(20)
+  departamento String?  @db.VarChar(50)
+  correo       String?  @db.VarChar(150)
+  /// Coordenadas para el mapa de la web.
+  lat          Decimal? @db.Decimal(10, 7)
+  lon          Decimal? @db.Decimal(10, 7)
+  /// Texto libre, como "Lunes a sábado, 8:00 a 17:00".
+  horario      String?  @db.VarChar(200)
+  /// Enlace al mapa, por ejemplo de Google Maps.
+  mapaUrl      String?  @map("mapa_url") @db.VarChar(500)
+  /// Ruta que sirve la API, como /archivos/sucursales/3-abc.webp.
+  fotoUrl      String?  @map("foto_url") @db.VarChar(300)
+  /// Si es false, no sale en la página pública, pero sigue operando.
+  visibleEnWeb Boolean  @default(true) @map("visible_en_web")
+  activa       Boolean  @default(true)
 
   empresa      Empresa      @relation(fields: [empresaId], references: [id])
   usuarios     Usuario[]
   clientes     Cliente[]
   motos        Moto[]
+  articulos    Articulo[]
   cotizaciones Cotizacion[]
   contratos    Contrato[]
   pagos        Pago[]
   auditoria    Auditoria[]
+  cierresCaja  CierreCaja[]
+  facturas     Factura[]
 
   @@unique([empresaId, nombre])
   /// Las demás tablas apuntan a este par: su empresa es la de su sucursal.
@@ -156,6 +176,8 @@ model Usuario {
   auditoria         Auditoria[]
   perfilesAsignados Cliente[]    @relation("perfilAsignadoPor")
   recogidas         Contrato[]   @relation("recogidaPor")
+  cierresCaja       CierreCaja[]
+  facturas          Factura[]
 
   @@map("usuarios")
 }
@@ -361,6 +383,7 @@ model Contrato {
   cotizacion  Cotizacion @relation(fields: [cotizacionId], references: [id])
   cuotas      Cuota[]
   pagos       Pago[]
+  facturas    Factura[]
 
   @@index([sucursalId, estado])
   @@index([clienteId])
@@ -414,6 +437,7 @@ model Pago {
   usuario    Usuario     @relation("cajero", fields: [usuarioId], references: [id])
   anuladoPor Usuario?    @relation("pagoAnuladoPor", fields: [anuladoPorId], references: [id])
   cuotas     PagoCuota[]
+  facturas   Factura[]
 
   @@index([contratoId])
   @@index([sucursalId, creadoEn])
@@ -453,4 +477,111 @@ model Auditoria {
 
   @@index([entidad, entidadId])
   @@map("auditoria")
+}
+
+/// Cierre mensual de caja de una sucursal. Guarda los totales de ese momento.
+model CierreCaja {
+  id             Int      @id @default(autoincrement())
+  empresaId      Int      @map("empresa_id")
+  sucursalId     Int      @map("sucursal_id")
+  anio           Int
+  /// 1 a 12.
+  mes            Int
+  /// De los contratos firmados en el mes.
+  primas         Decimal  @db.Decimal(14, 2)
+  gastos         Decimal  @db.Decimal(14, 2)
+  cantidadVentas Int      @map("cantidad_ventas")
+  /// De los cobros del mes, sin los anulados.
+  capital        Decimal  @db.Decimal(14, 2)
+  interes        Decimal  @db.Decimal(14, 2)
+  mora           Decimal  @db.Decimal(14, 2)
+  total          Decimal  @db.Decimal(14, 2)
+  cantidadCobros Int      @map("cantidad_cobros")
+  nota           String?  @db.VarChar(500)
+  cerradoPorId   Int      @map("cerrado_por_id")
+  cerradoEn      DateTime @default(now()) @map("cerrado_en") @db.Timestamptz(3)
+
+  empresa    Empresa  @relation(fields: [empresaId], references: [id])
+  sucursal   Sucursal @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  cerradoPor Usuario  @relation(fields: [cerradoPorId], references: [id])
+
+  @@unique([sucursalId, anio, mes])
+  @@index([empresaId, anio])
+  @@map("cierres_caja")
+}
+
+enum EstadoFactura {
+  BORRADOR
+  EMITIDA
+  RECHAZADA
+  ANULADA
+}
+
+/// Documento tributario electrónico (DTE). Por ahora solo borradores: falta
+/// la conexión con Hacienda y la regla de qué se factura.
+model Factura {
+  id                Int           @id @default(autoincrement())
+  empresaId         Int           @map("empresa_id")
+  sucursalId        Int           @map("sucursal_id")
+  /// "01" factura, "03" comprobante de crédito fiscal.
+  tipo              String        @db.VarChar(2)
+  /// UUID del DTE. Se genera al crear el borrador.
+  codigoGeneracion  String        @unique @map("codigo_generacion") @db.Uuid
+  /// Lo asigna la emisión, como DTE-01-XXXXXXXX-000000000000001.
+  numeroControl     String?       @unique @map("numero_control") @db.VarChar(31)
+  estado            EstadoFactura @default(BORRADOR)
+  /// Una de las dos: la venta o el cobro que se factura.
+  contratoId        Int?          @map("contrato_id")
+  pagoId            Int?          @map("pago_id")
+  receptorNombre    String        @map("receptor_nombre") @db.VarChar(250)
+  /// DUI o NIT.
+  receptorDocumento String?       @map("receptor_documento") @db.VarChar(17)
+  receptorNrc       String?       @map("receptor_nrc") @db.VarChar(20)
+  receptorActividad String?       @map("receptor_actividad") @db.VarChar(150)
+  receptorCorreo    String?       @map("receptor_correo") @db.VarChar(150)
+  receptorTelefono  String?       @map("receptor_telefono") @db.VarChar(20)
+  receptorDireccion String?       @map("receptor_direccion") @db.VarChar(250)
+  /// [{ descripcion, cantidad, precioUnitario, monto }], montos en texto.
+  lineas            Json
+  total             Decimal       @db.Decimal(12, 2)
+  /// JSON firmado que se envía a Hacienda, y su sello de recepción.
+  dte               Json?
+  selloRecepcion    String?       @map("sello_recepcion") @db.VarChar(100)
+  emitidaEn         DateTime?     @map("emitida_en") @db.Timestamptz(3)
+  creadoPorId       Int           @map("creado_por_id")
+  creadoEn          DateTime      @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa   Empresa   @relation(fields: [empresaId], references: [id])
+  sucursal  Sucursal  @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  contrato  Contrato? @relation(fields: [contratoId], references: [id])
+  pago      Pago?     @relation(fields: [pagoId], references: [id])
+  creadoPor Usuario   @relation(fields: [creadoPorId], references: [id])
+
+  @@index([sucursalId, creadoEn])
+  @@map("facturas")
+}
+
+/// Electrodomésticos, muebles y celulares del almacén. Se cuentan por
+/// cantidad, no por serie como las motos.
+model Articulo {
+  id         Int      @id @default(autoincrement())
+  empresaId  Int      @map("empresa_id")
+  sucursalId Int      @map("sucursal_id")
+  /// Texto libre, como "Cocina" o "Celulares".
+  categoria  String   @db.VarChar(50)
+  nombre     String   @db.VarChar(150)
+  marca      String?  @db.VarChar(50)
+  /// Vacío mientras no tenga precio publicado.
+  precio     Decimal? @db.Decimal(12, 2)
+  stock      Int      @default(0)
+  /// /img/... la sirve el frontend; /archivos/... la API.
+  fotoUrl    String?  @map("foto_url") @db.VarChar(300)
+  activo     Boolean  @default(true)
+  creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa  Empresa  @relation(fields: [empresaId], references: [id])
+  sucursal Sucursal @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+
+  @@index([empresaId, categoria])
+  @@map("articulos")
 }

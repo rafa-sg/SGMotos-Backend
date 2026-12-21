@@ -4,14 +4,22 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { aTexto, CERO, sumar } from '../../common/dinero.js';
+import { fechaATexto, hoy, sumarDias } from '../../common/fechas.js';
 import { alcance, type UsuarioSesion } from '../../common/sesion.js';
-import { aPagina, type PaginaDto } from '../../common/validacion.js';
+import { aPagina } from '../../common/validacion.js';
 import { Prisma, type Cliente } from '../../generated/prisma/client.js';
+import { aCliente } from './clientes.dto.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
+import { estadoDeCuenta } from '../contratos/estado-de-cuenta.js';
 import { sucursalParaCrear } from '../sucursales/sucursal-para-crear.js';
 import type {
+  BuscarClientesDto,
+  ClienteConResumen,
   CrearClienteDto,
+  EstadoPago,
+  ResumenPago,
   DatosClienteDto,
   EditarClienteDto,
 } from './clientes.dto.js';
@@ -28,20 +36,77 @@ export const buscarCliente = (texto: string): Prisma.ClienteWhereInput => ({
 export class ClientesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async listar(usuario: UsuarioSesion, filtros: PaginaDto) {
+  async listar(
+    usuario: UsuarioSesion,
+    filtros: BuscarClientesDto,
+  ): Promise<{ datos: ClienteConResumen[]; total: number }> {
+    const fecha = hoy();
+    const alcanzado = alcance(usuario);
     const where: Prisma.ClienteWhereInput = {
-      ...alcance(usuario),
-      ...(filtros.buscar && buscarCliente(filtros.buscar)),
+      AND: [
+        alcanzado,
+        filtros.buscar ? buscarCliente(filtros.buscar) : {},
+        filtros.estadoPago
+          ? this.conEstado(filtros.estadoPago, fecha, filtros.dias ?? 7)
+          : {},
+      ],
     };
-    const [datos, total] = await Promise.all([
+    const [clientes, total] = await Promise.all([
       this.prisma.cliente.findMany({
         where,
+        include: {
+          contratos: {
+            where: { ...alcanzado, estado: 'FIRMADO' },
+            include: { cuotas: { orderBy: { numero: 'asc' } } },
+          },
+        },
         orderBy: [{ nombre: 'asc' }, { id: 'asc' }],
         ...aPagina(filtros),
       }),
       this.prisma.cliente.count({ where }),
     ]);
-    return { datos, total };
+    const dias = filtros.dias ?? 7;
+    return {
+      datos: clientes.map(({ contratos, ...cliente }) => ({
+        ...aCliente(cliente),
+        resumen: resumenDe(contratos, fecha, dias),
+      })),
+      total,
+    };
+  }
+
+  /**
+   * Los mismos criterios que resumenDe, en la consulta. Una cuota está impaga
+   * mientras le falte capital, porque el capital se cubre al final.
+   */
+  private conEstado(
+    estado: EstadoPago,
+    fecha: Date,
+    dias: number,
+  ): Prisma.ClienteWhereInput {
+    const impaga = { capitalPagado: { lt: this.prisma.cuota.fields.capital } };
+    const contrato = (cuotas?: Prisma.CuotaWhereInput) => ({
+      contratos: {
+        some: {
+          estado: 'FIRMADO' as const,
+          ...(cuotas && { cuotas: { some: { ...impaga, ...cuotas } } }),
+        },
+      },
+    });
+    const enMora = contrato({ fechaVencimiento: { lt: fecha } });
+    const porVencer = contrato({
+      fechaVencimiento: { gte: fecha, lte: sumarDias(fecha, dias) },
+    });
+    switch (estado) {
+      case 'EN_MORA':
+        return enMora;
+      case 'POR_VENCER':
+        return { AND: [porVencer, { NOT: enMora }] };
+      case 'AL_DIA':
+        return { AND: [contrato(), { NOT: enMora }, { NOT: porVencer }] };
+      case 'SIN_CONTRATO':
+        return { NOT: contrato() };
+    }
   }
 
   async obtener(usuario: UsuarioSesion, id: number) {
@@ -124,4 +189,43 @@ export class ClientesService {
       throw error;
     }
   }
+}
+
+type ContratoParaResumen = Parameters<typeof estadoDeCuenta>[0];
+
+/** Resumen de los contratos vigentes de un cliente. */
+export function resumenDe(
+  contratos: ContratoParaResumen[],
+  fecha: Date,
+  dias: number,
+): ResumenPago {
+  const cuentas = contratos.map((c) => estadoDeCuenta(c, fecha));
+  const proximas = cuentas
+    .map((c) => c.proxima)
+    .filter((p) => p !== null)
+    .sort(
+      (a, b) =>
+        a.cuota.fechaVencimiento.getTime() - b.cuota.fechaVencimiento.getTime(),
+    );
+  const proxima = proximas[0] ?? null;
+  const limite = sumarDias(fecha, dias);
+  const estadoPago: EstadoPago =
+    contratos.length === 0
+      ? 'SIN_CONTRATO'
+      : cuentas.some((c) => c.atrasadas.length > 0)
+        ? 'EN_MORA'
+        : proxima && proxima.cuota.fechaVencimiento <= limite
+          ? 'POR_VENCER'
+          : 'AL_DIA';
+  return {
+    estadoPago,
+    contratosActivos: contratos.length,
+    saldo: aTexto(sumar(cuentas.map((c) => c.totalPendiente))),
+    exigibleHoy: aTexto(sumar(cuentas.map((c) => c.exigibleHoy))),
+    diasAtraso: Math.max(0, ...cuentas.map((c) => c.diasAtraso)),
+    proximaCuota: proxima && {
+      fechaVencimiento: fechaATexto(proxima.cuota.fechaVencimiento),
+      totalPendiente: aTexto(proxima.total ?? CERO),
+    },
+  };
 }

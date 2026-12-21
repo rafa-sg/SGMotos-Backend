@@ -1,7 +1,8 @@
-import { IsEnum, IsOptional } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsEnum, IsInt, IsOptional, Min } from 'class-validator';
 import { aAnulacion, AnulacionRespuesta } from '../../common/anulacion.dto.js';
-import { aTexto, CERO, sumar } from '../../common/dinero.js';
-import { fechaATexto, hoy } from '../../common/fechas.js';
+import { aTexto, sumar } from '../../common/dinero.js';
+import { fechaATexto, fechaLocal, hoy } from '../../common/fechas.js';
 import { PaginaDto } from '../../common/validacion.js';
 import {
   EstadoContrato,
@@ -10,12 +11,25 @@ import {
 } from '../../generated/prisma/client.js';
 import { aCliente, ClienteRespuesta } from '../clientes/clientes.dto.js';
 import { aMoto, incluirEnMoto, MotoRespuesta } from '../motos/motos.dto.js';
-import { estaEnMora, pendienteDe, totalDe } from '../pagos/aplicar-pago.js';
+import { estaEnMora } from '../pagos/aplicar-pago.js';
+import { estadoDeCuenta } from './estado-de-cuenta.js';
 
 export class BuscarContratosDto extends PaginaDto {
   @IsOptional()
   @IsEnum(EstadoContrato)
   estado?: EstadoContrato;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  clienteId?: number;
+}
+
+export class ProximaCuota {
+  numero: number;
+  fechaVencimiento: string;
+  totalPendiente: string;
 }
 
 export class ContratoResumen {
@@ -23,8 +37,19 @@ export class ContratoResumen {
   numero: number;
   fechaFirma: string;
   estado: EstadoContrato;
+  sucursalId: number;
   cliente: ClienteRespuesta;
+  /** Marca, modelo y año */
+  moto: string;
+  cuota: string;
+  plazoMeses: number;
   capitalRestante: string;
+  /** Cuotas que vencen hoy o antes, con su mora */
+  exigibleHoy: string;
+  /** Días desde la cuota impaga más antigua ya vencida; 0 si está al día */
+  diasAtraso: number;
+  /** La primera cuota impaga que vence hoy o después */
+  proximaCuota: ProximaCuota | null;
 }
 
 export class ListaContratos {
@@ -45,6 +70,8 @@ export class CuotaRespuesta {
   totalPendiente: string;
   pagada: boolean;
   enMora: boolean;
+  /** Fecha del pago que la terminó de cubrir (columna «Fecha de cancelación») */
+  fechaPago: string | null;
 }
 
 export class ContratoRespuesta {
@@ -88,25 +115,23 @@ export const incluirEnContrato = {
   moto: { include: incluirEnMoto },
   usuario: { select: { nombre: true } },
   anuladoPor: { select: { nombre: true } },
-  cuotas: { orderBy: { numero: 'asc' } },
+  cuotas: {
+    orderBy: { numero: 'asc' },
+    include: {
+      pagos: {
+        where: { pago: { anuladoEn: null } },
+        select: { pago: { select: { creadoEn: true } } },
+      },
+    },
+  },
 } satisfies Prisma.ContratoInclude;
 
 export function aContrato(
   c: Prisma.ContratoGetPayload<{ include: typeof incluirEnContrato }>,
 ): ContratoRespuesta {
   const fecha = hoy();
-  const cobrable = c.estado === 'FIRMADO';
-  const cuotas = c.cuotas.map((cuota) => {
-    const pendiente = pendienteDe(cuota, c, fecha);
-    // Solo los contratos vigentes generan mora.
-    if (!cobrable) pendiente.mora = CERO;
-    const total = totalDe(pendiente);
-    return { cuota, pendiente, total, pagada: total.isZero() };
-  });
-
-  // Un contrato anulado conserva sus cuotas, pero ya no se cobra nada.
-  const porCobrar = cobrable ? cuotas : [];
-  const vencidas = porCobrar.filter((x) => x.cuota.fechaVencimiento <= fecha);
+  const cuenta = estadoDeCuenta(c, fecha);
+  const vencidas = cuenta.exigibles;
 
   return {
     id: c.id,
@@ -127,14 +152,14 @@ export function aContrato(
     metodoInteres: c.metodoInteres,
     ivaPorcentaje: c.ivaPorcentaje.toString(),
     cuota: aTexto(c.cuota),
-    capitalRestante: aTexto(sumar(cuotas.map((x) => x.pendiente.capital))),
-    moraPendiente: aTexto(sumar(cuotas.map((x) => x.pendiente.mora))),
+    capitalRestante: aTexto(cuenta.capitalRestante),
+    moraPendiente: aTexto(cuenta.moraPendiente),
     capitalVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.capital))),
     interesVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.interes))),
-    exigibleHoy: aTexto(sumar(vencidas.map((x) => x.total))),
-    totalPendiente: aTexto(sumar(porCobrar.map((x) => x.total))),
+    exigibleHoy: aTexto(cuenta.exigibleHoy),
+    totalPendiente: aTexto(cuenta.totalPendiente),
     anulacion: aAnulacion(c),
-    cuotas: cuotas.map(({ cuota, pendiente, total, pagada }) => ({
+    cuotas: cuenta.cuotas.map(({ cuota, pendiente, total, pagada }) => ({
       id: cuota.id,
       numero: cuota.numero,
       fechaVencimiento: fechaATexto(cuota.fechaVencimiento),
@@ -146,7 +171,28 @@ export function aContrato(
       moraPendiente: aTexto(pendiente.mora),
       totalPendiente: aTexto(total),
       pagada,
-      enMora: cobrable && !pagada && estaEnMora(cuota.fechaVencimiento, fecha),
+      enMora:
+        cuenta.cobrable && !pagada && estaEnMora(cuota.fechaVencimiento, fecha),
+      fechaPago: pagada ? ultimoPago(cuota.pagos) : null,
     })),
   };
 }
+
+/** El último pago vigente que tocó la cuota, en fecha de El Salvador. */
+function ultimoPago(pagos: { pago: { creadoEn: Date } }[]): string | null {
+  if (pagos.length === 0) return null;
+  const ultimo = Math.max(...pagos.map((p) => p.pago.creadoEn.getTime()));
+  return fechaLocal(new Date(ultimo));
+}
+
+export const aProximaCuota = (
+  proxima: {
+    cuota: { numero: number; fechaVencimiento: Date };
+    total: { toFixed(d: number): string };
+  } | null,
+): ProximaCuota | null =>
+  proxima && {
+    numero: proxima.cuota.numero,
+    fechaVencimiento: fechaATexto(proxima.cuota.fechaVencimiento),
+    totalPendiente: proxima.total.toFixed(2),
+  };

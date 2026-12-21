@@ -9,6 +9,7 @@ import {
   FiltroReporteDto,
   FiltroVencidasDto,
   ReporteCobros,
+  ReportePorVencer,
   ReporteVencidas,
   ReporteVentas,
 } from './reportes.dto.js';
@@ -47,5 +48,15 @@ export class ReportesController {
     @Query() filtro: FiltroVencidasDto,
   ): Promise<ReporteVencidas> {
     return this.reportes.cuotasVencidas(usuario, filtro);
+  }
+
+  /** Cuotas sin pagar que vencen de hoy en adelante. Sin fechas, los próximos 30 días */
+  @Get('cuotas-por-vencer')
+  @Permiso('reportes.ver')
+  cuotasPorVencer(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Query() filtro: FiltroVencidasDto,
+  ): Promise<ReportePorVencer> {
+    return this.reportes.cuotasPorVencer(usuario, filtro);
   }
 }

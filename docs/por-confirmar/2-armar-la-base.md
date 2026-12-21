@@ -25,11 +25,11 @@ Código relacionado: `src/modules/auth/`, `src/common/permisos.ts` y `src/common
   - Respuesta:
 - [ ] **¿Quiénes usarán el sistema?** Cantidad de personas, sucursal y puesto de cada una.
   - Respuesta:
-- [ ] **¿Están bien los roles Administrador, Gerente, Vendedor y Cajero?** ¿Sobra o falta alguno? ¿Qué puede hacer cada uno?
-  - Hoy el sistema: tiene esos cuatro. Sus permisos están en «Roles (G5)» de `REGLAS.md`. El vendedor también cobra.
+- [ ] **¿Están bien los roles Administrador y Vendedor?** ¿Falta alguno, como gerente o cajero? ¿Qué puede hacer cada uno?
+  - Hoy el sistema: tiene esos dos. Sus permisos están en «Roles (G5)» de `REGLAS.md`. El vendedor también cobra.
   - Respuesta:
 - [ ] **¿Algún vendedor trabaja en más de una sucursal?**
-  - Hoy el sistema: cada gerente, vendedor o cajero pertenece a una sola.
+  - Hoy el sistema: cada vendedor pertenece a una sola.
   - Respuesta:
 - [ ] **¿Cada cuánto debe pedir la contraseña otra vez?**
   - Hoy el sistema: cada 12 horas.
@@ -38,7 +38,7 @@ Código relacionado: `src/modules/auth/`, `src/common/permisos.ts` y `src/common
 ## Verificar en el equipo
 
 - [ ] Rafael: confirmar si `SGMotos-Backend` es público en GitHub y hacerlo privado.
-- [ ] Rafael y Andrés: indicar en qué dirección corre el frontend (`CORS_ORIGIN`). Hoy es `http://localhost:3000`.
+- [ ] Rafael y Andrés: indicar en qué dirección corre el frontend (`CORS_ORIGIN`). En desarrollo es `http://localhost:5173` (Vite).
 - [ ] Josué: usar el mismo dominio principal para la web y la API, porque el login usa cookies.
 - [x] Rodrigo: limitar los intentos de login antes de publicar. Hecho el 2026-12-16 (regla G10).
 - [ ] Rafael y Andrés: mostrar en la pantalla de login el mensaje que llega con el error 429.

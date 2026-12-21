@@ -1,17 +1,47 @@
 import { PartialType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
-import { Recortar } from '../../common/validacion.js';
+import { PaginaDto, Recortar } from '../../common/validacion.js';
 import type { Cliente } from '../../generated/prisma/client.js';
 
 const TELEFONO = /^[\d+()\s-]{8,20}$/;
+
+export const ESTADOS_PAGO = [
+  'EN_MORA',
+  'POR_VENCER',
+  'AL_DIA',
+  'SIN_CONTRATO',
+] as const;
+export type EstadoPago = (typeof ESTADOS_PAGO)[number];
+
+export class BuscarClientesDto extends PaginaDto {
+  /**
+   * EN_MORA: alguna cuota vencida sin pagar. POR_VENCER: ninguna vencida y una
+   * que vence en los próximos `dias`. AL_DIA: el resto con contrato vigente.
+   * SIN_CONTRATO: ningún contrato vigente.
+   */
+  @IsOptional()
+  @IsIn(ESTADOS_PAGO)
+  estadoPago?: EstadoPago;
+
+  /** Ventana de POR_VENCER, contando hoy. Por defecto 7 */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  dias?: number;
+}
 
 export class DatosClienteDto {
   @Recortar()
@@ -91,8 +121,25 @@ export class ClienteRespuesta {
   direccionTrabajo: string | null;
 }
 
+export class ResumenPago {
+  estadoPago: EstadoPago;
+  /** Contratos firmados que no han terminado */
+  contratosActivos: number;
+  /** Lo necesario para cancelar todo hoy */
+  saldo: string;
+  /** Cuotas que vencen hoy o antes, con su mora */
+  exigibleHoy: string;
+  diasAtraso: number;
+  /** La siguiente cuota impaga que vence hoy o después */
+  proximaCuota: { fechaVencimiento: string; totalPendiente: string } | null;
+}
+
+export class ClienteConResumen extends ClienteRespuesta {
+  resumen: ResumenPago;
+}
+
 export class ListaClientes {
-  datos: ClienteRespuesta[];
+  datos: ClienteConResumen[];
   total: number;
 }
 

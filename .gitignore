@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# Archivos subidos (fotos). Van en las copias de seguridad, no en git.
+archivos/

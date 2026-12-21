@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
@@ -25,9 +26,23 @@ export class MotosService {
 
   async listar(usuario: UsuarioSesion, filtros: BuscarMotosDto) {
     const contiene = { contains: filtros.buscar, mode: 'insensitive' } as const;
+    const exacto = (valor?: string) =>
+      valor === undefined
+        ? undefined
+        : ({ equals: valor, mode: 'insensitive' } as const);
+    const { empresaId, sucursalId: propia } = alcance(usuario);
+    if (
+      propia !== undefined &&
+      filtros.sucursalId !== undefined &&
+      filtros.sucursalId !== propia
+    ) {
+      throw new ForbiddenException('Solo puedes ver tu sucursal');
+    }
     const where: Prisma.MotoWhereInput = {
-      ...alcance(usuario),
+      empresaId,
+      sucursalId: propia ?? filtros.sucursalId,
       estado: filtros.estado,
+      modelo: { marca: exacto(filtros.marca), nombre: exacto(filtros.modelo) },
       ...(filtros.buscar && {
         OR: [
           { modelo: { OR: [{ marca: contiene }, { nombre: contiene }] } },
@@ -123,6 +138,35 @@ export class MotosService {
         return moto;
       }),
     );
+  }
+
+  /**
+   * Borra una moto cargada por error. Solo si está disponible y nunca se
+   * cotizó: si tiene historia, se conserva.
+   */
+  async eliminar(usuario: UsuarioSesion, id: number) {
+    const { sucursalId } = await this.obtener(usuario, id);
+    await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.moto.deleteMany({
+        where: {
+          id,
+          estado: 'DISPONIBLE',
+          cotizaciones: { none: {} },
+          contratos: { none: {} },
+        },
+      });
+      if (count === 0) {
+        throw new ConflictException(
+          'Solo se elimina una moto disponible que nunca se cotizó',
+        );
+      }
+      await registrarAuditoria(tx, usuario, {
+        accion: 'motos.eliminar',
+        entidad: 'moto',
+        entidadId: id,
+        sucursalId,
+      });
+    });
   }
 
   private validarPrecio(precio: string) {

@@ -27,8 +27,8 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | G2  | Se redondea a centavos; el medio centavo sube.                                                                                               | Comprobada  | Sí           |
 | G3  | Los permisos y la sucursal se validan en la API.                                                                                             | Confirmada  | Sí           |
 | G4  | Cada vendedor ve solo su sucursal, salvo para cobrar. El administrador ve todas.                                                             | Confirmada  | Falta cobrar |
-| G5  | Hay cuatro roles: Administrador, Gerente, Vendedor y Cajero. Sus permisos están en la tabla de abajo.                                        | Provisional | Sí           |
-| G6  | Cada gerente, vendedor o cajero pertenece a una sola sucursal y solo ve esa.                                                                 | Provisional | Sí           |
+| G5  | Hay dos roles: Administrador y Vendedor. Sus permisos están en la tabla de abajo.                                                            | Provisional | Sí           |
+| G6  | Cada vendedor pertenece a una sola sucursal y solo ve esa. El administrador no tiene sucursal.                                               | Provisional | Sí           |
 | G7  | La sesión dura 12 horas.                                                                                                                     | Provisional | Sí           |
 | G8  | Las fechas usan la hora de El Salvador.                                                                                                      | Provisional | Sí           |
 | G9  | La auditoría guarda quién creó, firmó, cobró o anuló.                                                                                        | Confirmada  | Sí           |
@@ -37,18 +37,49 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 
 ### Roles (G5)
 
-| Acción                               | Administrador | Gerente | Vendedor | Cajero  |
-| ------------------------------------ | ------------- | ------- | -------- | ------- |
-| Sucursales que ve                    | Todas         | La suya | La suya  | La suya |
-| Ver clientes y contratos             | Sí            | Sí      | Sí       | Sí      |
-| Crear y editar clientes              | Sí            | Sí      | Sí       | No      |
-| Cotizar y firmar contratos           | Sí            | Sí      | Sí       | No      |
-| Registrar cobros                     | Sí            | Sí      | Sí       | Sí      |
-| Ver reportes                         | Sí            | Sí      | Sí       | No      |
-| Registrar motos y cambiar precios    | Sí            | Sí      | No       | No      |
-| Eliminar cotizaciones                | Sí            | Sí      | No       | No      |
-| Cambiar tasas, plazos y prima mínima | Sí            | No      | No       | No      |
-| Anular contratos y pagos             | Sí            | No      | No       | No      |
+| Acción                                 | Administrador | Vendedor |
+| -------------------------------------- | ------------- | -------- |
+| Sucursales que ve                      | Todas         | La suya  |
+| Ver clientes y contratos               | Sí            | Sí       |
+| Crear y editar clientes                | Sí            | Sí       |
+| Cotizar y firmar contratos             | Sí            | Sí       |
+| Registrar cobros                       | Sí            | Sí       |
+| Ver reportes y cierres de caja         | Sí            | Sí       |
+| Registrar, editar y borrar motos       | Sí            | No       |
+| Ver artículos del almacén              | Sí            | Sí       |
+| Registrar artículos y cambiar su stock | Sí            | No       |
+| Eliminar cotizaciones                  | Sí            | No       |
+| Cambiar tasas, plazos y prima mínima   | Sí            | No       |
+| Anular contratos y pagos               | Sí            | No       |
+| Administrar usuarios y sucursales      | Sí            | No       |
+| Cerrar la caja del mes                 | Sí            | No       |
+| Ver y crear facturas (borrador)        | Sí            | No       |
+
+### Usuarios y sucursales
+
+| N.º | Regla                                                                                                      | Estado      | Hecha |
+| --- | ---------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| U1  | El nombre de usuario va en minúsculas, de 3 a 50 letras, números, punto, guion o guion bajo. No se repite. | Provisional | Sí    |
+| U2  | La contraseña tiene al menos 8 caracteres. Al cambiarla o desactivar al usuario, se cierran sus sesiones.  | Provisional | Sí    |
+| U3  | Los usuarios no se borran, se desactivan. Nadie se desactiva ni cambia su propio rol.                      | Provisional | Sí    |
+| U4  | Una sucursal solo se borra si nunca se usó. Si tiene datos, se oculta de la web o se desactiva.            | Provisional | Sí    |
+| U5  | La página pública muestra las sucursales activas y visibles. La foto es JPG, PNG o WebP de hasta 5 MB.     | Provisional | Sí    |
+
+### Almacén
+
+| N.º | Regla                                                                                                                 | Estado      | Hecha |
+| --- | --------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| L1  | Los electrodomésticos, muebles y celulares se cuentan por cantidad en cada sucursal, no por serie.                    | Provisional | Sí    |
+| L2  | Un artículo no se repite en una sucursal con el mismo nombre y marca. El precio puede quedar vacío.                   | Provisional | Sí    |
+| L3  | El stock no queda negativo. Cada cambio queda en la auditoría. Todavía no se venden ni se financian desde el sistema. | Provisional | Sí    |
+
+### Cierre de caja
+
+| N.º | Regla                                                                                                                         | Estado      | Hecha |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| J1  | La caja se cierra por sucursal y mes, una sola vez, y solo cuando el mes ya terminó (hora de El Salvador).                    | Provisional | Sí    |
+| J2  | El cierre guarda los totales de ese momento: primas y gastos de las ventas (R4) y capital, interés y mora de los cobros (R5). | Provisional | Sí    |
+| J3  | No se anula un pago de un mes cerrado.                                                                                        | Provisional | Sí    |
 
 ## Clientes y motos
 
@@ -57,10 +88,11 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | M1  | No se repiten el DUI, el chasis ni el motor.                                                                        | Confirmada (motor: provisional) | Sí    |
 | M2  | No hay inventario de repuestos, solo una ficha por moto.                                                            | Confirmada                      | Sí    |
 | M3  | El cliente pertenece a la sucursal que lo registró.                                                                 | Provisional                     | Sí    |
-| M4  | El administrador y el gerente registran motos y cambian precios.                                                    | Provisional                     | Sí    |
+| M4  | Solo el administrador registra motos y cambia precios.                                                              | Provisional                     | Sí    |
 | M5  | Una moto vendida no se edita.                                                                                       | Provisional                     | Sí    |
 | M6  | Las motos no se trasladan entre sucursales.                                                                         | Provisional                     | Sí    |
 | M7  | Los modelos se guardan aparte. Al registrar una moto se usa el que ya existe, sin distinguir mayúsculas, o se crea. | Provisional                     | Sí    |
+| M8  | Una moto solo se borra si está disponible y nunca se cotizó. Si tiene historia, se conserva.                        | Provisional                     | Sí    |
 
 ## Cotizaciones y planes
 
@@ -77,7 +109,7 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | C9  | La prima mínima depende del modelo y puede ser un porcentaje o un monto. Si el modelo no la tiene, se usa la del plan: 10 %, **un valor inventado.**                                       | Confirmada (10 %: provisional) | Tablas            |
 | C10 | El vendedor no cambia el precio de la moto al cotizar.                                                                                                                                     | Provisional                    | Sí                |
 | C11 | La cotización no vence. Si cambian el precio o las condiciones, se hace otra.                                                                                                              | Provisional                    | Sí                |
-| C12 | El administrador y el gerente eliminan cotizaciones.                                                                                                                                       | Provisional                    | Sí                |
+| C12 | Solo el administrador elimina cotizaciones.                                                                                                                                                | Provisional                    | Sí                |
 | C13 | Al interés y a la mora se les suma el IVA del 13 %, configurable.                                                                                                                          | Confirmada                     | Sí                |
 | C14 | El tope legal de interés se guarda con su fecha de inicio. El cotizador bloquea lo que lo pase y solo afecta a contratos nuevos.                                                           | Confirmada                     | Tablas            |
 | C15 | Un cliente sin perfil paga la tasa del plan. El plan con tasa 0 no usa el perfil.                                                                                                          | Provisional                    | Tablas            |
@@ -152,7 +184,7 @@ La última cuota ajusta los centavos del redondeo.
 | R5  | Los cobros se cuentan por fecha de pago, sin los pagos anulados.                                                                                    | Provisional | Sí    |
 | R6  | Los cobros de un contrato anulado sí se cuentan, porque el dinero entró.                                                                            | Provisional | Sí    |
 | R7  | Una cuota está vencida desde el día siguiente a su fecha, aunque la mora empiece después. En el contrato, la que vence hoy ya cuenta como exigible. | Provisional | Sí    |
-| R8  | El gerente y el vendedor ven solo los reportes de su sucursal. El cajero no ve reportes.                                                            | Provisional | Sí    |
+| R8  | El vendedor ve solo los reportes de su sucursal.                                                                                                    | Provisional | Sí    |
 | R9  | La prima sale en ventas, no en cobros. Los cobros solo suman pagos de cuotas.                                                                       | Provisional | Sí    |
 | R10 | El interés de las ventas es el pactado; el de los cobros es el que ya se pagó.                                                                      | Provisional | Sí    |
 | R11 | Las cuotas vencidas se calculan al día de hoy, no a una fecha pasada.                                                                               | Provisional | Sí    |
@@ -161,11 +193,11 @@ La última cuota ajusta los centavos del redondeo.
 
 Dependen del cliente, de Josué o de Hacienda:
 
-- Factura electrónica: si ya se emite, con qué sistema y qué se factura.
+- Factura electrónica: si ya se emite, con qué sistema y qué se factura. Hay borradores (tipo 01 y 03, de una venta o un cobro) con los montos cobrados, sin desglose de IVA; emitir responde «pendiente».
 - Si la tasa y la mora cumplen la ley, incluida la Ley contra la Usura.
 - Valor del tope legal vigente y cómo se compara con la tasa.
 - Qué pasa con el contrato y con lo pagado cuando se recoge la moto.
-- Datos reales de la empresa y de las sucursales.
+- Datos reales de la empresa y de las sucursales. El seed ya trae los de la web (Metapán, Nueva Concepción y Agua Caliente); faltan dirección, teléfono y WhatsApp de cada una.
 - Contenido de los documentos y del ticket.
 - Contratos a 1 y 2 meses (10 de los 63 de 2026) y a 30 y 36 meses (2).
 - Si se pasan los contratos del sistema anterior.
@@ -174,12 +206,15 @@ Las preguntas completas están en [`docs/por-confirmar/`](docs/por-confirmar/).
 
 ## Cambios
 
-| Fecha      | Regla                                                       | Cambio y motivo                                                                                                                                         |
-| ---------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-16 | Todas                                                       | Primera versión.                                                                                                                                        |
-| 2026-12-16 | A1 a A8                                                     | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente.                                                      |
-| 2026-12-16 | R1 a R11                                                    | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                                                                      |
-| 2026-12-16 | G10                                                         | Se agregó el límite de intentos de login.                                                                                                               |
-| 2026-12-16 | G5, G6, M4, C8, C12, P10, R8                                | Rodrigo pidió los roles Gerente y Cajero. Falta que el cliente confirme sus permisos.                                                                   |
-| 2026-12-16 | G4, G11, M7, C3 a C6, C9, C13 a C16, K11, K12, P3 a P5, P10 | Rodrigo confirmó el brief nuevo, con IVA de 13 % y los $35 de gastos. Los datos del sistema anterior lo respaldan. Se crearon las tablas.               |
-| 2026-12-16 | C5, C13, P3                                                 | Se programaron los métodos FIJO y SALDO, y el IVA en el interés y la mora. Los tres casos del brief y los tres contratos reales dan el mismo resultado. |
+| Fecha      | Regla                                                       | Cambio y motivo                                                                                                                                              |
+| ---------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-16 | Todas                                                       | Primera versión.                                                                                                                                             |
+| 2026-12-16 | A1 a A8                                                     | Se programó la anulación de pagos. Se agregó A8 para que un reintento no parezca un cobro vigente.                                                           |
+| 2026-12-16 | R1 a R11                                                    | Se programaron los reportes. Se agregaron R9 a R11 para aclarar qué suma cada uno.                                                                           |
+| 2026-12-16 | G10                                                         | Se agregó el límite de intentos de login.                                                                                                                    |
+| 2026-12-16 | G5, G6, M4, C8, C12, P10, R8                                | Rodrigo pidió los roles Gerente y Cajero. Falta que el cliente confirme sus permisos.                                                                        |
+| 2026-12-16 | G4, G11, M7, C3 a C6, C9, C13 a C16, K11, K12, P3 a P5, P10 | Rodrigo confirmó el brief nuevo, con IVA de 13 % y los $35 de gastos. Los datos del sistema anterior lo respaldan. Se crearon las tablas.                    |
+| 2026-12-16 | C5, C13, P3                                                 | Se programaron los métodos FIJO y SALDO, y el IVA en el interés y la mora. Los tres casos del brief y los tres contratos reales dan el mismo resultado.      |
+| 2026-12-21 | G5, G6, M4, C12, R8                                         | Se pasó a dos roles, Administrador y Vendedor, por pedido del equipo. Antes había Gerente y Cajero (los pidió Rodrigo); el seed los convierte en vendedores. |
+| 2026-12-21 | U1 a U5, M8, J1 a J3                                        | Se programaron usuarios, sucursales para la web, borrado de motos y cierre de caja.                                                                          |
+| 2026-12-21 | L1 a L3                                                     | Se agregó el inventario de electrodomésticos, a pedido del equipo. No había regla.                                                                           |
