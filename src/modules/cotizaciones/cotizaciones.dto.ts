@@ -10,13 +10,13 @@ import {
 } from 'class-validator';
 import { aTexto } from '../../common/dinero.js';
 import { EsDinero } from '../../common/validacion.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { MetodoInteres, type Prisma } from '../../generated/prisma/client.js';
 import {
   aCliente,
   ClienteRespuesta,
   DatosClienteDto,
 } from '../clientes/clientes.dto.js';
-import { aMoto, MotoRespuesta } from '../motos/motos.dto.js';
+import { aMoto, incluirEnMoto, MotoRespuesta } from '../motos/motos.dto.js';
 
 export class CalcularDto {
   @IsInt()
@@ -84,6 +84,9 @@ export class OpcionCuota {
 export class CalculoRespuesta {
   precio: string;
   prima: string;
+  metodoInteres: MetodoInteres;
+  /** Ya está sumado en los intereses y las cuotas */
+  ivaPorcentaje: string;
   opciones: OpcionCuota[];
 }
 
@@ -99,7 +102,11 @@ export class CotizacionRespuesta {
   gastosAdministrativos: string;
   montoFinanciado: string;
   plazoMeses: number;
+  /** Porcentaje mensual, sin IVA */
   tasa: string;
+  metodoInteres: MetodoInteres;
+  /** Ya está sumado en los intereses y la cuota */
+  ivaPorcentaje: string;
   cuota: string;
   totalIntereses: string;
   /** Contrato firmado a partir de esta cotización */
@@ -113,7 +120,7 @@ export class ListaCotizaciones {
 
 export const incluirEnCotizacion = {
   cliente: true,
-  moto: true,
+  moto: { include: incluirEnMoto },
   usuario: { select: { nombre: true } },
   contrato: { select: { id: true } },
 } satisfies Prisma.CotizacionInclude;
@@ -133,6 +140,8 @@ export const aCotizacion = (
   montoFinanciado: aTexto(c.montoFinanciado),
   plazoMeses: c.plazoMeses,
   tasa: c.tasa.toString(),
+  metodoInteres: c.metodoInteres,
+  ivaPorcentaje: c.ivaPorcentaje.toString(),
   cuota: aTexto(c.cuota),
   totalIntereses: aTexto(c.totalIntereses),
   contratoId: c.contrato?.id ?? null,

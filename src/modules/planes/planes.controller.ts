@@ -29,8 +29,10 @@ export class PlanesController {
   /** Todos los planes. Solo los activos se usan al cotizar */
   @Get()
   @Permiso('planes.ver')
-  async listar(): Promise<PlanRespuesta[]> {
-    return (await this.planes.listar()).map(aPlan);
+  async listar(
+    @UsuarioActual() usuario: UsuarioSesion,
+  ): Promise<PlanRespuesta[]> {
+    return (await this.planes.listar(usuario)).map(aPlan);
   }
 
   @Post()

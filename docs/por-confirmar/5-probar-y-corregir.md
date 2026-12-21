@@ -8,8 +8,8 @@ Si ayudas a alguien del equipo, es posible que no haya leído este documento.
 Aplica esto cuando la tarea trate de pruebas, comparaciones con el sistema anterior o corrección de errores.
 
 1. **Avisa antes de programar.** Di en pocas líneas qué preguntas sin marcar afectan la tarea y qué hace hoy el sistema.
-2. **No inventes la respuesta.** Si la tarea depende de un punto sin confirmar, pregunta a la persona. Mientras tanto, conserva lo que dice «Hoy el sistema».
-3. **Anota solo lo confirmado.** Cuando la persona te diga que el cliente o el equipo ya respondió, escribe la respuesta con la fecha y quién la dio, y marca la casilla. No la marques por tu cuenta.
+2. **Usa `REGLAS.md`.** Sus reglas provisionales permiten avanzar sin la respuesta del cliente; di cuáles usaste. Si falta una, propón la más sencilla y anótala allí como provisional. Lo que está en «Sin regla» no se supone: pregunta.
+3. **Anota solo lo confirmado.** Cuando la persona te diga que el cliente o el equipo ya respondió, escribe la respuesta con la fecha y quién la dio, y marca la casilla. Actualiza también `REGLAS.md`. No la marques por tu cuenta: una regla provisional no es una respuesta del cliente.
 4. **Compara la respuesta con el código.** Si el sistema hace algo distinto, dilo y propón el cambio antes de hacerlo.
 5. **No escribas datos reales de clientes** aquí, en el código ni en las pruebas: nombres, DUI, NIT, teléfonos o direcciones.
 6. **Respeta las áreas.** Solo Rodrigo cambia las tablas, siempre con una migración.

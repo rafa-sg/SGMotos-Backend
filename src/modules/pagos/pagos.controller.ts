@@ -8,6 +8,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { AnularDto } from '../../common/anulacion.dto.js';
 import {
   Permiso,
   UsuarioActual,
@@ -68,5 +69,17 @@ export class PagosController {
     @Param('id', ParseIntPipe) id: number,
   ): Promise<PagoRespuesta> {
     return aPago(await this.pagos.obtener(usuario, id));
+  }
+
+  /** Anula el último pago vigente de un contrato y corrige su saldo */
+  @Post('pagos/:id/anular')
+  @HttpCode(200)
+  @Permiso('pagos.anular')
+  async anular(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AnularDto,
+  ): Promise<PagoRespuesta> {
+    return aPago(await this.pagos.anular(usuario, id, dto.motivo));
   }
 }

@@ -11,10 +11,12 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
 import { sucursalParaCrear } from '../sucursales/sucursal-para-crear.js';
-import type {
-  BuscarMotosDto,
-  CrearMotoDto,
-  EditarMotoDto,
+import { modeloDe } from './modelo-de.js';
+import {
+  incluirEnMoto,
+  type BuscarMotosDto,
+  type CrearMotoDto,
+  type EditarMotoDto,
 } from './motos.dto.js';
 
 @Injectable()
@@ -28,8 +30,7 @@ export class MotosService {
       estado: filtros.estado,
       ...(filtros.buscar && {
         OR: [
-          { marca: contiene },
-          { modelo: contiene },
+          { modelo: { OR: [{ marca: contiene }, { nombre: contiene }] } },
           { chasis: contiene },
           { motor: contiene },
         ],
@@ -38,7 +39,12 @@ export class MotosService {
     const [datos, total] = await Promise.all([
       this.prisma.moto.findMany({
         where,
-        orderBy: [{ marca: 'asc' }, { modelo: 'asc' }, { id: 'asc' }],
+        include: incluirEnMoto,
+        orderBy: [
+          { modelo: { marca: 'asc' } },
+          { modelo: { nombre: 'asc' } },
+          { id: 'asc' },
+        ],
         ...aPagina(filtros),
       }),
       this.prisma.moto.count({ where }),
@@ -49,6 +55,7 @@ export class MotosService {
   async obtener(usuario: UsuarioSesion, id: number) {
     const moto = await this.prisma.moto.findFirst({
       where: { id, ...alcance(usuario) },
+      include: incluirEnMoto,
     });
     if (!moto) throw new NotFoundException('Moto no encontrada');
     return moto;
@@ -56,11 +63,19 @@ export class MotosService {
 
   crear(usuario: UsuarioSesion, dto: CrearMotoDto) {
     this.validarPrecio(dto.precio);
-    const { sucursalId: pedida, ...datos } = dto;
+    const { sucursalId: pedida, marca, modelo, ...datos } = dto;
     return this.sinSerieRepetida(() =>
       this.prisma.$transaction(async (tx) => {
         const sucursalId = await sucursalParaCrear(tx, usuario, pedida);
-        const moto = await tx.moto.create({ data: { ...datos, sucursalId } });
+        const moto = await tx.moto.create({
+          data: {
+            ...datos,
+            empresaId: usuario.empresaId,
+            sucursalId,
+            modeloId: await modeloDe(tx, usuario, marca, modelo),
+          },
+          include: incluirEnMoto,
+        });
         await registrarAuditoria(tx, usuario, {
           accion: 'motos.crear',
           entidad: 'moto',
@@ -72,15 +87,28 @@ export class MotosService {
     );
   }
 
-  async editar(usuario: UsuarioSesion, id: number, datos: EditarMotoDto) {
-    if (datos.precio !== undefined) this.validarPrecio(datos.precio);
-    const { sucursalId } = await this.obtener(usuario, id);
+  async editar(usuario: UsuarioSesion, id: number, dto: EditarMotoDto) {
+    if (dto.precio !== undefined) this.validarPrecio(dto.precio);
+    const { marca, modelo, ...datos } = dto;
+    const { sucursalId, modelo: actual } = await this.obtener(usuario, id);
     return this.sinSerieRepetida(() =>
       this.prisma.$transaction(async (tx) => {
         // La condición va en el UPDATE por si la moto se firma al mismo tiempo.
         const [moto] = await tx.moto.updateManyAndReturn({
           where: { id, estado: 'DISPONIBLE' },
-          data: datos,
+          data: {
+            ...datos,
+            modeloId:
+              marca === undefined && modelo === undefined
+                ? undefined
+                : await modeloDe(
+                    tx,
+                    usuario,
+                    marca ?? actual.marca,
+                    modelo ?? actual.nombre,
+                  ),
+          },
+          include: incluirEnMoto,
         });
         if (!moto) {
           throw new ConflictException('No se puede editar una moto vendida');
@@ -90,7 +118,7 @@ export class MotosService {
           entidad: 'moto',
           entidadId: id,
           sucursalId,
-          detalle: { cambios: { ...datos } },
+          detalle: { cambios: { ...dto } },
         });
         return moto;
       }),

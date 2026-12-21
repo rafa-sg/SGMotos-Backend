@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { AnularDto } from '../../common/anulacion.dto.js';
 import {
   Permiso,
   UsuarioActual,
@@ -16,7 +17,6 @@ import {
 } from '../../common/sesion.js';
 import {
   aContrato,
-  AnularContratoDto,
   BuscarContratosDto,
   ContratoRespuesta,
   ListaContratos,
@@ -55,7 +55,7 @@ export class ContratosController {
   async anular(
     @UsuarioActual() usuario: UsuarioSesion,
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: AnularContratoDto,
+    @Body() dto: AnularDto,
   ): Promise<ContratoRespuesta> {
     await this.contratos.anular(usuario, id, dto.motivo);
     return aContrato(await this.contratos.obtener(usuario, id));

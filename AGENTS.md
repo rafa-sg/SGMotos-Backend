@@ -1,8 +1,8 @@
 # AGENTS.md
 
-## SGMotos: reglas sin confirmar
+## SGMotos: reglas del negocio
 
-Hay reglas del negocio que el cliente todavía no confirma. Antes de programar, abre el documento de la fase que corresponda en `docs/por-confirmar/` y sigue sus «Instrucciones para la IA»:
+Lee `REGLAS.md` antes de programar: dice qué reglas están confirmadas y cuáles son provisionales. Las que faltan por preguntar al cliente están por fase. Abre el documento de la fase que corresponda en `docs/por-confirmar/` y sigue sus «Instrucciones para la IA»:
 
 - Interés, tasa, mora y gastos: `1-acordar-las-reglas.md`
 - Usuarios, permisos y sucursales: `2-armar-la-base.md`
@@ -11,7 +11,7 @@ Hay reglas del negocio que el cliente todavía no confirma. Antes de programar, 
 - Pruebas y correcciones: `5-probar-y-corregir.md`
 - Servidor, migración de datos y usuarios reales: `6-subir-al-servidor.md`
 
-Si la tarea depende de un punto sin marcar, díselo a la persona y pregunta. No supongas la respuesta.
+Si la tarea usa una regla provisional, díselo a la persona y sigue. Si falta una regla, propón la más sencilla y anótala en `REGLAS.md` como provisional. Pregunta antes de cambiar una regla confirmada o de programar algo de «Sin regla».
 
 ## NestJS
 

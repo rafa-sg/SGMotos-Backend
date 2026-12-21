@@ -21,6 +21,7 @@ const aSesion = (u: UsuarioConRol): UsuarioSesion => ({
   usuario: u.usuario,
   nombre: u.nombre,
   rol: u.rol.nombre,
+  empresaId: u.empresaId,
   sucursalId: u.sucursalId,
   todasLasSucursales: u.rol.todasLasSucursales,
   permisos: u.rol.permisos.map((p) => p.permisoCodigo),

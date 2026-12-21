@@ -18,3 +18,15 @@ export function sumarMeses(fecha: Date, meses: number): Date {
   const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
   return new Date(Date.UTC(anio, mes, Math.min(fecha.getUTCDate(), ultimoDia)));
 }
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+export const sumarDias = (fecha: Date, dias: number): Date =>
+  new Date(fecha.getTime() + dias * DIA_MS);
+
+export const diasEntre = (desde: Date, hasta: Date): number =>
+  Math.round((hasta.getTime() - desde.getTime()) / DIA_MS);
+
+/** Instante en que empieza ese día en El Salvador, que es siempre UTC-6. */
+export const inicioDelDia = (fecha: Date): Date =>
+  new Date(`${fechaATexto(fecha)}T00:00:00-06:00`);

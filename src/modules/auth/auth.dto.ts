@@ -19,6 +19,7 @@ export class UsuarioRespuesta {
   usuario: string;
   nombre: string;
   rol: string;
+  empresaId: number;
   sucursalId: number | null;
   todasLasSucursales: boolean;
   permisos: string[];
