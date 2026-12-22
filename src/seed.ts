@@ -6,9 +6,10 @@ import {
   PERMISOS_VENDEDOR,
   type CodigoPermiso,
 } from './common/permisos.js';
-import { PrismaClient } from './generated/prisma/client.js';
+import { Prisma, PrismaClient } from './generated/prisma/client.js';
 import { ALMACEN } from './seed-almacen.js';
-import { sembrarCobros } from './seed-cobros.js';
+import { sembrarVentas } from './seed-cobros.js';
+import { MODELOS_WEB } from './seed-motos.js';
 import { cifrarClave } from './modules/auth/clave.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -231,8 +232,122 @@ try {
     skipDuplicates: true,
   });
 
-  const contratos = await sembrarCobros(empresaId);
-  console.log(`Contratos de prueba nuevos: ${contratos}`);
+  // Modelos de la web, con su ficha y foto /img/<clave>.webp del frontend.
+  // Los modelos de prueba de arriba no salen en la web.
+  await prisma.modelo.updateMany({
+    where: { empresaId, clave: null },
+    data: { visibleEnWeb: false },
+  });
+  // Precio de contado de las unidades sin precio publicado, según cilindrada.
+  const precioDe = (m: (typeof MODELOS_WEB)[number]) =>
+    m.precio ??
+    (m.categoria === 'Cuatrimoto'
+      ? 3199
+      : !m.cc || m.cc <= 125
+        ? 1299
+        : m.cc <= 160
+          ? 1799
+          : m.cc <= 200
+            ? 1999
+            : m.cc <= 250
+              ? 2699
+              : 4599);
+  // Prefijo de fabricante para que el chasis tenga forma de VIN.
+  const WMI: Record<string, string> = {
+    Freedom: 'LF3',
+    TVS: 'MD6',
+    Honda: 'MLH',
+    Katana: 'LKT',
+    Dayun: 'LDY',
+    UM: 'LUM',
+    Zontes: 'LZS',
+    Haojue: 'LC6',
+    Genesis: 'LGN',
+  };
+  const motorDe = (cc: number | null) =>
+    !cc || cc <= 110
+      ? '152FMH'
+      : cc <= 125
+        ? '156FMI'
+        : cc <= 160
+          ? '162FMJ'
+          : cc <= 200
+            ? '163FML'
+            : cc <= 250
+              ? '167FMM'
+              : '172FMM';
+  const unidades: Prisma.MotoCreateManyInput[] = [];
+  for (const [k, m] of MODELOS_WEB.entries()) {
+    const datos = {
+      clave: m.clave,
+      categoria: m.categoria,
+      cc: m.cc,
+      precioWeb: m.precio?.toFixed(2) ?? null,
+      precioAntes: m.antes?.toFixed(2) ?? null,
+      specs: m.specs ?? Prisma.DbNull,
+      fotos: [`/img/${m.clave}.webp`],
+      visibleEnWeb: true,
+    };
+    // Si el modelo ya existía sin clave (por ejemplo, cargado desde el panel),
+    // se completa en vez de duplicarlo.
+    const existente =
+      (await prisma.modelo.findUnique({
+        where: { empresaId_clave: { empresaId, clave: m.clave } },
+      })) ??
+      (await prisma.modelo.findFirst({
+        where: {
+          empresaId,
+          marca: { equals: m.marca, mode: 'insensitive' },
+          nombre: { equals: m.nombre, mode: 'insensitive' },
+        },
+      }));
+    const modelo = existente
+      ? await prisma.modelo.update({ where: { id: existente.id }, data: datos })
+      : await prisma.modelo.create({
+          data: { empresaId, marca: m.marca, nombre: m.nombre, ...datos },
+        });
+    m.ex.forEach((cantidad, s) => {
+      const sucursalId = sucursales[s % sucursales.length];
+      for (let u = 0; u < cantidad; u++) {
+        const serie = String(k * 100 + s * 20 + u).padStart(6, '0');
+        const anio = u % 2 === 0 ? 2026 : 2025;
+        unidades.push({
+          empresaId,
+          sucursalId,
+          modeloId: modelo.id,
+          anio,
+          precio: precioDe(m).toFixed(2),
+          // WMI + descriptor + dígito + año (S 2025, T 2026) + planta + serie.
+          chasis: `${WMI[m.marca] ?? 'LXX'}PCKLA4${anio === 2026 ? 'T' : 'S'}1${serie}`,
+          motor: `${motorDe(m.cc)}-${anio === 2026 ? 'T' : 'S'}${String(anio).slice(2)}${serie.slice(1)}`,
+        });
+      }
+    });
+  }
+  await prisma.moto.createMany({ data: unidades, skipDuplicates: true });
+
+  // Precio a dos de cada tres artículos; el resto, «Consultar precio».
+  const BASE: Record<string, number> = {
+    Cocina: 329,
+    Lavado: 419,
+    Muebles: 279,
+    Celulares: 189,
+    Hogar: 39,
+    Infantil: 49,
+    Refrigeración: 579,
+  };
+  for (const [i, [categoria, nombre, marca]] of ALMACEN.entries()) {
+    if (i % 3 === 2) continue;
+    await prisma.articulo.updateMany({
+      where: { empresaId, categoria, nombre, marca, precio: null },
+      data: { precio: ((BASE[categoria] ?? 99) + ((i * 37) % 120)).toFixed(2) },
+    });
+  }
+
+  const ventas = await sembrarVentas(empresaId, sucursales);
+  console.log(
+    `Nuevos: ${unidades.length} unidades posibles, ${ventas.clientes} clientes, ${ventas.contratos} contratos`,
+  );
 
   console.log(
     `Datos inventados listos: ${usuarios.map((u) => u.usuario).join(', ')}`,

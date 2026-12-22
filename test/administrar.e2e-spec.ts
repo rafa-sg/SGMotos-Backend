@@ -952,3 +952,175 @@ describe('estado de pago de los clientes', () => {
     expect(sin.map((c) => c.id)).toContain(id);
   });
 });
+
+describe('modelos y catálogo de la web', () => {
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  );
+
+  it('el administrador edita la ficha y las fotos; la web la muestra', async () => {
+    const marca = `Web ${corrida}`;
+    const moto = await admin
+      .post('/motos')
+      .send({
+        chasis: `CH-${randomUUID().slice(0, 12)}`,
+        motor: `MO-${randomUUID().slice(0, 12)}`,
+        marca,
+        modelo: 'Catálogo 200',
+        anio: 2026,
+        precio: '1999.00',
+        sucursalId: sucursales[0],
+      })
+      .expect(201);
+    const modeloId = (moto.body as { modeloId: number }).modeloId;
+    expect(modeloId).toEqual(expect.any(Number));
+
+    const lista = (await vendedor.get('/modelos').expect(200)).body as {
+      id: number;
+      disponibles: number;
+    }[];
+    expect(lista.find((m) => m.id === modeloId)?.disponibles).toBe(1);
+
+    const clave = `cat-${corrida}`;
+    await vendedor
+      .patch(`/modelos/${modeloId}`)
+      .send({ categoria: 'Naked' })
+      .expect(403);
+    await admin
+      .patch(`/modelos/${modeloId}`)
+      .send({ clave: 'Con Mayúsculas' })
+      .expect(400);
+    const editado = await admin
+      .patch(`/modelos/${modeloId}`)
+      .send({
+        clave,
+        categoria: 'Naked',
+        cc: 200,
+        precioWeb: '1899.00',
+        precioAntes: '1999.00',
+        specs: { Potencia: '15 hp', Frenos: 'Disco' },
+      })
+      .expect(200);
+    expect(editado.body).toMatchObject({
+      clave,
+      cc: 200,
+      precioWeb: '1899.00',
+      specs: { Potencia: '15 hp', Frenos: 'Disco' },
+      fotos: [],
+      visibleEnWeb: true,
+    });
+    await admin
+      .patch(`/modelos/${modeloId}`)
+      .send({ fotos: ['/img/inventada.webp'] })
+      .expect(422);
+
+    const subir = async () =>
+      (
+        (
+          await admin
+            .post(`/modelos/${modeloId}/fotos`)
+            .attach('foto', PNG, 'foto.png')
+            .expect(201)
+        ).body as { fotos: string[] }
+      ).fotos;
+    await admin
+      .post(`/modelos/${modeloId}/fotos`)
+      .attach('foto', Buffer.from('nada'), 'x.png')
+      .expect(422);
+    await subir();
+    const fotos = await subir();
+    expect(fotos).toHaveLength(2);
+    const [primera, segunda] = fotos;
+    await request(app.getHttpServer()).get(primera).expect(200);
+
+    const reordenado = await admin
+      .patch(`/modelos/${modeloId}`)
+      .send({ fotos: [segunda, primera] })
+      .expect(200);
+    expect((reordenado.body as { fotos: string[] }).fotos).toEqual([
+      segunda,
+      primera,
+    ]);
+    const quitada = await admin
+      .delete(`/modelos/${modeloId}/fotos`)
+      .query({ ruta: primera })
+      .expect(200);
+    expect((quitada.body as { fotos: string[] }).fotos).toEqual([segunda]);
+    await request(app.getHttpServer()).get(primera).expect(404);
+    await admin
+      .delete(`/modelos/${modeloId}/fotos`)
+      .query({ ruta: primera })
+      .expect(404);
+
+    const catalogo = async () =>
+      (
+        await request(app.getHttpServer())
+          .get('/catalogo/motos')
+          .query({ empresaId })
+          .expect(200)
+      ).body as { id: number; existencias: unknown[] }[];
+    const ficha = (await catalogo()).find((m) => m.id === modeloId);
+    expect(ficha).toEqual({
+      id: modeloId,
+      clave,
+      marca,
+      nombre: 'Catálogo 200',
+      categoria: 'Naked',
+      cc: 200,
+      precio: '1899.00',
+      antes: '1999.00',
+      specs: { Potencia: '15 hp', Frenos: 'Disco' },
+      fotos: [segunda],
+      existencias: [
+        {
+          sucursalId: sucursales[0],
+          sucursal: `Uno ${corrida}`,
+          disponibles: 1,
+        },
+      ],
+    });
+
+    await admin
+      .patch(`/modelos/${modeloId}`)
+      .send({ visibleEnWeb: false })
+      .expect(200);
+    expect((await catalogo()).some((m) => m.id === modeloId)).toBe(false);
+  });
+
+  it('agrupa los artículos de varias sucursales en la web', async () => {
+    const nombre = `Refri ${corrida}`;
+    for (const [i, sucursalId] of sucursales.entries()) {
+      await admin
+        .post('/articulos')
+        .send({
+          sucursalId,
+          categoria: 'Refrigeración',
+          nombre,
+          marca: 'GRS',
+          precio: i === 0 ? '599.00' : '549.00',
+          stock: i + 1,
+        })
+        .expect(201);
+    }
+    const lista = (
+      await request(app.getHttpServer())
+        .get('/catalogo/articulos')
+        .query({ empresaId })
+        .expect(200)
+    ).body as { nombre: string }[];
+    expect(lista.find((a) => a.nombre === nombre)).toEqual({
+      clave: `refri-${corrida}`.toLowerCase(),
+      categoria: 'Refrigeración',
+      nombre,
+      marca: 'GRS',
+      precio: '549.00',
+      fotos: [],
+      existencias: sucursales.map((sucursalId, i) => ({
+        sucursalId,
+        sucursal: `${['Uno', 'Dos'][i]} ${corrida}`,
+        disponibles: i + 1,
+      })),
+    });
+  });
+});
