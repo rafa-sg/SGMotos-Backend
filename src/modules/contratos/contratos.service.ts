@@ -18,6 +18,9 @@ import {
   calcularCredito,
   calcularPrimaMinima,
 } from '../planes/calculo-credito.js';
+import { EmisionService } from '../dte/emision.service.js';
+import type { EmitirDto } from '../dte/emitir.dto.js';
+import { CreditoService } from '../ventas/credito.service.js';
 import { estadoDeCuenta } from './estado-de-cuenta.js';
 import {
   aProximaCuota,
@@ -28,7 +31,11 @@ import {
 
 @Injectable()
 export class ContratosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly credito: CreditoService,
+    private readonly emision: EmisionService,
+  ) {}
 
   async listar(
     usuario: UsuarioSesion,
@@ -90,7 +97,11 @@ export class ContratosService {
   firmar(
     usuario: UsuarioSesion,
     cotizacionId: number,
-    fechaPrimeraCuota?: string,
+    {
+      fechaPrimeraCuota,
+      puntoVentaId,
+      tipoDocumento,
+    }: Partial<EmitirDto> & { fechaPrimeraCuota?: string } = {},
   ): Promise<number> {
     const firma = hoy();
     const primera = fechaPrimeraCuota
@@ -191,8 +202,21 @@ export class ContratosService {
         sucursalId: contrato.sucursalId,
         detalle: { cotizacionId: c.id },
       });
+      if (puntoVentaId) {
+        await this.credito.facturarContrato(tx, usuario, contrato.id, {
+          puntoVentaId,
+          tipoDocumento,
+        });
+      }
       return contrato.id;
     });
+  }
+
+  /** Para un contrato que se firmó sin documento, o cuyo documento se invalidó. */
+  facturar(usuario: UsuarioSesion, id: number, dto: EmitirDto): Promise<void> {
+    return this.prisma.$transaction((tx) =>
+      this.credito.facturarContrato(tx, usuario, id, dto),
+    );
   }
 
   anular(usuario: UsuarioSesion, id: number, motivo: string): Promise<void> {
@@ -201,10 +225,20 @@ export class ContratosService {
       await tx.$queryRaw`SELECT id FROM contratos WHERE id = ${id} FOR UPDATE`;
       const contrato = await tx.contrato.findFirst({
         where: { id, ...alcance(usuario) },
+        include: { venta: true },
       });
       if (!contrato) throw new NotFoundException('Contrato no encontrado');
       if (contrato.estado !== 'FIRMADO') {
         throw new ConflictException('Solo se anulan contratos firmados');
+      }
+      let dteVigentes: number[] = [];
+      if (contrato.venta) {
+        const ventaId = contrato.venta.id;
+        dteVigentes = await this.emision.exigirInvalidados(tx, { ventaId });
+        await tx.venta.update({
+          where: { id: ventaId },
+          data: { estado: 'ANULADA' },
+        });
       }
       await tx.contrato.update({
         where: { id },
@@ -224,7 +258,7 @@ export class ContratosService {
         entidad: 'contrato',
         entidadId: id,
         sucursalId: contrato.sucursalId,
-        detalle: { motivo },
+        detalle: { motivo, ...(dteVigentes.length > 0 && { dteVigentes }) },
       });
     });
   }

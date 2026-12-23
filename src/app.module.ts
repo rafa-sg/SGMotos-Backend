@@ -7,6 +7,7 @@ import { CatalogoModule } from './modules/catalogo/catalogo.module.js';
 import { ClientesModule } from './modules/clientes/clientes.module.js';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module.js';
 import { ContratosModule } from './modules/contratos/contratos.module.js';
+import { DteModule } from './modules/dte/dte.module.js';
 import { FacturasModule } from './modules/facturas/facturas.module.js';
 import { CotizacionesModule } from './modules/cotizaciones/cotizaciones.module.js';
 import { MotosModule } from './modules/motos/motos.module.js';
@@ -15,6 +16,7 @@ import { PlanesModule } from './modules/planes/planes.module.js';
 import { ReportesModule } from './modules/reportes/reportes.module.js';
 import { SucursalesModule } from './modules/sucursales/sucursales.module.js';
 import { UsuariosModule } from './modules/usuarios/usuarios.module.js';
+import { VentasModule } from './modules/ventas/ventas.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -34,6 +36,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     UsuariosModule,
     CajaModule,
     FacturasModule,
+    DteModule,
+    VentasModule,
     ArticulosModule,
     CatalogoModule,
   ],

@@ -14,6 +14,7 @@ import {
   UsuarioActual,
   type UsuarioSesion,
 } from '../../common/sesion.js';
+import { EmitirDto } from '../dte/emitir.dto.js';
 import {
   aPago,
   CalcularPagoDto,
@@ -71,7 +72,23 @@ export class PagosController {
     return aPago(await this.pagos.obtener(usuario, id));
   }
 
-  /** Anula el último pago vigente de un contrato y corrige su saldo */
+  /** Factura el interés y la mora de un pago que no tengan documento vigente */
+  @Post('pagos/:id/documentos')
+  @HttpCode(200)
+  @Permiso('facturas.crear')
+  async facturar(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EmitirDto,
+  ): Promise<PagoRespuesta> {
+    await this.pagos.facturar(usuario, id, dto);
+    return aPago(await this.pagos.obtener(usuario, id));
+  }
+
+  /**
+   * Anula el último pago vigente de un contrato y corrige su saldo. Sus
+   * documentos se invalidan antes
+   */
   @Post('pagos/:id/anular')
   @HttpCode(200)
   @Permiso('pagos.anular')

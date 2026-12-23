@@ -26,6 +26,11 @@ pnpm test:e2e    # necesita la base encendida
 Los usuarios inventados usan la contraseña `SEED_CLAVE` de tu `.env`. Las pruebas
 usan otra base, `sgmotos_test`, y no tocan tus datos.
 
+Para probar la factura electrónica, `pnpm dte:pruebas` levanta un simulador de
+Hacienda y otra copia de la API en http://localhost:3101/docs, con su propia base
+y datos inventados. `pnpm dte:minimas` corre las pruebas que exige Hacienda para
+autorizar la emisión; sin opciones, también usa el simulador.
+
 Otros comandos: `pnpm db:studio` para ver los datos y `pnpm db:down` para apagar
 la base sin borrarlos. Solo Rodrigo cambia las tablas, siempre con una migración.
 

@@ -61,7 +61,7 @@ export class MotosController {
     return aMoto(await this.motos.crear(usuario, dto));
   }
 
-  /** Edita una moto disponible. Las vendidas no se pueden cambiar */
+  /** Edita una moto disponible. A una vendida solo se le agrega el color */
   @Patch(':id')
   @Permiso('motos.editar')
   async editar(

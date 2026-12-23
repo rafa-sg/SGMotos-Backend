@@ -58,6 +58,14 @@ class DatosArticuloDto {
   @MaxLength(50)
   marca?: string | null;
 
+  /** Obligatorio para facturarlo, igual que la marca */
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  modelo?: string | null;
+
   /** Sin precio publicado: null */
   @IsOptional()
   @EsDinero()
@@ -100,6 +108,7 @@ export class ArticuloRespuesta {
   categoria: string;
   nombre: string;
   marca: string | null;
+  modelo: string | null;
   precio: string | null;
   stock: number;
   /** /img/... la sirve el frontend; /archivos/... la API */
@@ -118,6 +127,7 @@ export const aArticulo = (a: Articulo): ArticuloRespuesta => ({
   categoria: a.categoria,
   nombre: a.nombre,
   marca: a.marca,
+  modelo: a.modelo,
   precio: a.precio === null ? null : aTexto(a.precio),
   stock: a.stock,
   fotoUrl: a.fotoUrl,

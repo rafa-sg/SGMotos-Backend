@@ -97,11 +97,7 @@ export class CotizacionesController {
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: FirmarDto,
   ): Promise<ContratoRespuesta> {
-    const contratoId = await this.contratos.firmar(
-      usuario,
-      id,
-      dto.fechaPrimeraCuota,
-    );
+    const contratoId = await this.contratos.firmar(usuario, id, dto);
     return aContrato(await this.contratos.obtener(usuario, contratoId));
   }
 }

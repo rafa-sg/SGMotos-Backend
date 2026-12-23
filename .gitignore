@@ -11,3 +11,12 @@ coverage/
 
 # Archivos subidos (fotos). Van en las copias de seguridad, no en git.
 archivos/
+
+# Facturación electrónica: certificados y llaves. Nunca van a git.
+*.crt
+*.cer
+*.key
+*.pem
+*.p12
+*.pfx
+certificados/

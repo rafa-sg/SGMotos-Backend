@@ -11,6 +11,9 @@ import { Prisma, type Cuota } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
 import { revisarMesAbierto } from '../caja/caja.service.js';
+import { EmisionService } from '../dte/emision.service.js';
+import type { EmitirDto } from '../dte/emitir.dto.js';
+import { CreditoService } from '../ventas/credito.service.js';
 import { aplicarPago, type Mora } from './aplicar-pago.js';
 import {
   incluirEnPago,
@@ -22,7 +25,11 @@ const CLAVE_USADA = 'La claveIdempotencia ya se usó en otro cobro';
 
 @Injectable()
 export class PagosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly credito: CreditoService,
+    private readonly emision: EmisionService,
+  ) {}
 
   async registrar(
     usuario: UsuarioSesion,
@@ -83,6 +90,13 @@ export class PagosService {
     return pago;
   }
 
+  /** Para un cobro que se registró sin documentos, o si se invalidaron. */
+  facturar(usuario: UsuarioSesion, id: number, dto: EmitirDto): Promise<void> {
+    return this.prisma.$transaction((tx) =>
+      this.credito.facturarPago(tx, usuario, id, dto),
+    );
+  }
+
   anular(usuario: UsuarioSesion, id: number, motivo: string) {
     return this.prisma.$transaction(async (tx) => {
       // El mismo bloqueo que usa el cobro: el saldo cambia de uno en uno.
@@ -114,6 +128,10 @@ export class PagosService {
         );
       }
 
+      const dteVigentes = await this.emision.exigirInvalidados(tx, {
+        cuotaInteres: { pagoId: id },
+      });
+
       for (const a of pago.cuotas) {
         await tx.cuota.update({
           where: { id: a.cuotaId },
@@ -139,6 +157,7 @@ export class PagosService {
           contratoId: pago.contratoId,
           monto: aTexto(pago.monto),
           motivo,
+          ...(dteVigentes.length > 0 && { dteVigentes }),
         },
       });
       return tx.pago.update({
@@ -221,8 +240,8 @@ export class PagosService {
         comentario: dto.comentario,
         cuotas: { create: aplicaciones },
       },
-      include: incluirEnPago,
     });
+    await this.credito.registrarIntereses(tx, pago.id);
     // En cada cuota el capital se cubre al final: sin capital, no queda deuda.
     if (capitalRestante.isZero()) {
       await tx.contrato.update({
@@ -237,7 +256,16 @@ export class PagosService {
       sucursalId: pago.sucursalId,
       detalle: { contratoId, monto: aTexto(monto) },
     });
-    return pago;
+    if (dto.puntoVentaId) {
+      await this.credito.facturarPago(tx, usuario, pago.id, {
+        puntoVentaId: dto.puntoVentaId,
+        tipoDocumento: dto.tipoDocumento,
+      });
+    }
+    return tx.pago.findUniqueOrThrow({
+      where: { id: pago.id },
+      include: incluirEnPago,
+    });
   }
 
   private desglosar(
