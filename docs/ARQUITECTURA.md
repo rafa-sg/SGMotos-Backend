@@ -170,6 +170,7 @@ Todas las tablas del negocio llevan `empresa_id`; las operativas llevan además
 | `sesiones`                             | Hash del token y vencimiento.                                                                 |
 | `perfiles`                             | Perfil de riesgo del cliente con su tasa. Sin uso en la API.                                  |
 | `clientes`                             | Datos del cliente; DUI opcional al cotizar y obligatorio al firmar.                           |
+| `marcas`                               | Marcas de motos con su logo, únicas sin distinguir mayúsculas. Los modelos guardan el nombre. |
 | `modelos`                              | Marca y modelo, únicos sin distinguir mayúsculas; prima mínima propia (sin uso).              |
 | `motos`                                | Ficha de cada moto: chasis, motor, año, precio y estado.                                      |
 | `planes`                               | Plazos, tasa, prima mínima, mora y gastos; fechas de promoción (sin uso).                     |
@@ -301,7 +302,9 @@ Swagger en `/docs` y el esquema en `/docs-json` (no se publican con
 |               | `POST`, `PATCH /:id`, `POST /:id/stock`, `DELETE /:id`                                  | `articulos.editar`      |
 | catalogo      | `GET /modelos`, `GET /modelos/:id`                                                      | `motos.ver`             |
 |               | `PATCH /modelos/:id`, `POST /modelos/:id/fotos`, `DELETE /modelos/:id/fotos`            | `motos.editar`          |
-|               | `GET /catalogo/motos`, `GET /catalogo/articulos`                                        | Pública                 |
+|               | `GET /marcas`                                                                           | `motos.ver`             |
+|               | `POST /marcas`, `PATCH /marcas/:id`, `DELETE /marcas/:id`, `POST /marcas/:id/logo`      | `motos.editar`          |
+|               | `GET /catalogo/motos`, `GET /catalogo/articulos`, `GET /catalogo/marcas`                | Pública                 |
 |               | `GET /reportes/cuotas-por-vencer`                                                       | `reportes.ver`          |
 | caja          | `GET /caja/cierres`                                                                     | `reportes.ver`          |
 |               | `POST /caja/cierres`                                                                    | `caja.cerrar`           |
@@ -320,7 +323,8 @@ Swagger en `/docs` y el esquema en `/docs-json` (no se publican con
 |               | `GET`, `PATCH /configuracion-fiscal`, `GET /configuracion-fiscal/sucursales`            | `sucursales.editar`     |
 |               | `PUT /configuracion-fiscal/sucursales/:id`, `POST /configuracion-fiscal/puntos-venta`   | `sucursales.editar`     |
 |               | `PATCH /configuracion-fiscal/puntos-venta/:id`                                          | `sucursales.editar`     |
-|               | `GET /configuracion-fiscal/puntos-venta`, `/configuracion-fiscal/catalogos/:catalogo`   | `facturas.ver`          |
+|               | `GET /configuracion-fiscal/puntos-venta`                                                | `facturas.ver`          |
+|               | `GET /configuracion-fiscal/catalogos/:catalogo`                                         | `clientes.ver`          |
 
 Las fotos se guardan en `ARCHIVOS_DIR` (por defecto `./archivos`, fuera de
 git) y se sirven sin sesión en `/archivos/...`.

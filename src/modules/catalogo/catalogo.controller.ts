@@ -29,6 +29,7 @@ import {
   MotoCatalogo,
 } from './catalogo.dto.js';
 import { CatalogoService } from './catalogo.service.js';
+import { MarcaCatalogo } from './marcas.dto.js';
 import {
   EditarModeloDto,
   ModeloRespuesta,
@@ -111,6 +112,13 @@ export class CatalogoController {
   @Publico()
   motos(@Query() filtro: FiltroCatalogoDto): Promise<MotoCatalogo[]> {
     return this.catalogo.motosPublicas(filtro.empresaId);
+  }
+
+  /** Sin sesión: todas las marcas de motos registradas */
+  @Get('marcas')
+  @Publico()
+  marcas(@Query() filtro: FiltroCatalogoDto): Promise<MarcaCatalogo[]> {
+    return this.catalogo.marcasPublicas(filtro.empresaId);
   }
 
   /** Sin sesión: artículos activos, uno por categoría, nombre y marca */

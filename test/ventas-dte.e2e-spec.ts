@@ -318,10 +318,12 @@ describe('configuración fiscal', () => {
 
   it('el vendedor no configura ni factura', async () => {
     const municipios = '/configuracion-fiscal/catalogos/013';
-    await vendedor.get(municipios).expect(403);
-    expect((await admin.get(municipios).expect(200)).body).toContainEqual(
-      expect.objectContaining({ codigo: '14', grupo: '02' }),
-    );
+    // Solo lee los códigos, para la dirección del cliente.
+    for (const agente of [admin, vendedor]) {
+      expect((await agente.get(municipios).expect(200)).body).toContainEqual(
+        expect.objectContaining({ codigo: '14', grupo: '02' }),
+      );
+    }
     await admin.get('/configuracion-fiscal/catalogos/999').expect(404);
     await vendedor.get('/configuracion-fiscal').expect(403);
     await vendedor.get('/configuracion-fiscal/sucursales').expect(403);

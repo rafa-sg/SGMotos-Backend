@@ -20,6 +20,7 @@ import type {
   Existencia,
   MotoCatalogo,
 } from './catalogo.dto.js';
+import type { MarcaCatalogo } from './marcas.dto.js';
 import {
   aModelo,
   MAXIMO_FOTOS,
@@ -221,6 +222,14 @@ export class CatalogoService {
       fotos: m.fotos,
       existencias: contar(m.motos.map((x) => ({ ...x.sucursal, cantidad: 1 }))),
     }));
+  }
+
+  marcasPublicas(empresaId?: number): Promise<MarcaCatalogo[]> {
+    return this.prisma.marca.findMany({
+      where: { empresaId: this.empresa(empresaId) },
+      select: { id: true, nombre: true, logoUrl: true },
+      orderBy: { nombre: 'asc' },
+    });
   }
 
   async articulosPublicos(empresaId?: number): Promise<ArticuloCatalogo[]> {

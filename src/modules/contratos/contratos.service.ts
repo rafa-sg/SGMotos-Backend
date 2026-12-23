@@ -101,7 +101,11 @@ export class ContratosService {
       fechaPrimeraCuota,
       puntoVentaId,
       tipoDocumento,
-    }: Partial<EmitirDto> & { fechaPrimeraCuota?: string } = {},
+      color,
+    }: Partial<EmitirDto> & {
+      fechaPrimeraCuota?: string;
+      color?: string;
+    } = {},
   ): Promise<number> {
     const firma = hoy();
     const primera = fechaPrimeraCuota
@@ -138,16 +142,30 @@ export class ContratosService {
       const configuracion = await tx.configuracion.findUniqueOrThrow({
         where: { empresaId: c.empresaId },
       });
+      // Lo que se negoció al cotizar no se compara con el plan (C17).
+      const creada = await tx.auditoria.findFirst({
+        where: {
+          empresaId: c.empresaId,
+          accion: 'cotizaciones.crear',
+          entidad: 'cotizacion',
+          entidadId: c.id,
+        },
+      });
+      const negociado = (creada?.detalle ?? {}) as {
+        tasaNegociada?: string;
+        gastosNegociados?: string;
+      };
       const sinCambios =
         plan.activo &&
         plan.plazoMinimo <= c.plazoMeses &&
         c.plazoMeses <= plan.plazoMaximo &&
-        plan.tasa.equals(c.tasa) &&
+        (negociado.tasaNegociada !== undefined || plan.tasa.equals(c.tasa)) &&
         calcularPrimaMinima(moto.precio, plan.primaMinimaPorcentaje).equals(
           c.primaMinima,
         ) &&
         plan.moraPorcentaje.equals(c.moraPorcentaje) &&
-        (c.gastosAdministrativos.isZero() ||
+        (negociado.gastosNegociados !== undefined ||
+          c.gastosAdministrativos.isZero() ||
           plan.gastosAdministrativos.equals(c.gastosAdministrativos)) &&
         configuracion.metodoInteres === c.metodoInteres &&
         configuracion.ivaPorcentaje.equals(c.ivaPorcentaje) &&
@@ -191,16 +209,18 @@ export class ContratosService {
           },
         },
       });
+      // El vendedor no edita motos, pero completa el color que falta (M5).
+      const colorNuevo = c.moto.color === null ? color : undefined;
       await tx.moto.update({
         where: { id: c.motoId },
-        data: { estado: 'VENDIDA' },
+        data: { estado: 'VENDIDA', color: colorNuevo },
       });
       await registrarAuditoria(tx, usuario, {
         accion: 'contratos.firmar',
         entidad: 'contrato',
         entidadId: contrato.id,
         sucursalId: contrato.sucursalId,
-        detalle: { cotizacionId: c.id },
+        detalle: { cotizacionId: c.id, ...(colorNuevo && { colorNuevo }) },
       });
       if (puntoVentaId) {
         await this.credito.facturarContrato(tx, usuario, contrato.id, {

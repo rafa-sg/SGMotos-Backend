@@ -172,9 +172,12 @@ export class ConfiguracionFiscalController {
     );
   }
 
-  /** Códigos de Hacienda, como "019" para las actividades económicas */
+  /**
+   * Códigos de Hacienda, como "019" para las actividades económicas. Son
+   * públicos y el vendedor los necesita para la dirección del cliente.
+   */
   @Get('catalogos/:catalogo')
-  @Permiso('facturas.ver')
+  @Permiso('clientes.ver')
   catalogo(@Param('catalogo') catalogo: string): CodigoCatalogo[] {
     const filas = CATALOGOS.filter((fila) => fila[0] === catalogo);
     if (filas.length === 0) {
