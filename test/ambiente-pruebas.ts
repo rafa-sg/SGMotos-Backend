@@ -5,7 +5,13 @@
  * (sgmotos_dte_pruebas). No toca la base de desarrollo, no usa las claves de
  * .env y no se conecta a Hacienda. Los datos fiscales son inventados.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import {
+  execFileSync,
+  execSync,
+  spawn,
+  type ChildProcess,
+  type ExecSyncOptions,
+} from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,8 +45,10 @@ const env = {
   DTE_FIRMADOR_CLAVE: 'simulador',
 };
 
-const correr = (programa: string, ...args: string[]) =>
-  execFileSync(programa, args, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+const opciones: ExecSyncOptions = {
+  env,
+  stdio: ['ignore', 'ignore', 'inherit'],
+};
 
 const hijos: ChildProcess[] = [];
 function terminar(codigo: number) {
@@ -349,9 +357,10 @@ for (const url of [API, SIMULADOR]) {
   if (await responde(url)) throw new Error(`${url} ya está en uso`);
 }
 console.log('Preparando la base sgmotos_dte_pruebas…');
-correr('pnpm', 'exec', 'prisma', 'migrate', 'deploy');
-correr('pnpm', 'build');
-correr(process.execPath, 'dist/seed.js');
+// Con shell: en Windows, pnpm es un .cmd y execFile no lo encuentra.
+execSync('pnpm exec prisma migrate deploy', opciones);
+execSync('pnpm build', opciones);
+execFileSync(process.execPath, ['dist/seed.js'], opciones);
 levantar('test/simulador-hacienda.ts', '8114');
 levantar('dist/main.js', '3101');
 try {

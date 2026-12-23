@@ -11,7 +11,13 @@
  * Cada destino tiene su base, para no contar un sello simulado como real. Se
  * detiene en el primer rechazo; al repetirlo, sigue donde quedó.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import {
+  execFileSync,
+  execSync,
+  spawn,
+  type ChildProcess,
+  type ExecSyncOptions,
+} from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,8 +86,10 @@ function terminar(codigo: number): never {
   for (const hijo of hijos) hijo.kill();
   process.exit(codigo);
 }
-const correr = (programa: string, ...args: string[]) =>
-  execFileSync(programa, args, { env, stdio: ['ignore', 'ignore', 'inherit'] });
+const alCorrer: ExecSyncOptions = {
+  env,
+  stdio: ['ignore', 'ignore', 'inherit'],
+};
 function levantar(archivo: string, puerto: string) {
   const hijo = spawn(process.execPath, [archivo], {
     env: { ...env, PORT: puerto },
@@ -445,7 +453,7 @@ async function preparar() {
   try {
     // El seed borra las direcciones: solo corre la primera vez.
     if ((await db.usuario.count()) === 0) {
-      correr(process.execPath, 'dist/seed.js');
+      execFileSync(process.execPath, ['dist/seed.js'], alCorrer);
     }
   } finally {
     await db.$disconnect();
@@ -738,7 +746,8 @@ process.on('SIGTERM', () => terminar(143));
 for (const url of real ? [API] : [API, SIMULADOR]) {
   if (await responde(url)) throw new Error(`${url} ya está en uso`);
 }
-correr('pnpm', 'build');
+// Con shell: en Windows, pnpm es un .cmd y execFile no lo encuentra.
+execSync('pnpm build', alCorrer);
 const datos = real ? await reales() : INVENTADOS;
 if (opciones.comprobar) {
   console.log(
@@ -751,7 +760,7 @@ console.log(
     ? 'Pruebas mínimas en el ambiente de pruebas de HACIENDA'
     : 'Pruebas mínimas contra el SIMULADOR: no valen ante Hacienda',
 );
-correr('pnpm', 'exec', 'prisma', 'migrate', 'deploy');
+execSync('pnpm exec prisma migrate deploy', alCorrer);
 await preparar();
 if (!real) levantar('test/simulador-hacienda.ts', '8115');
 levantar('dist/main.js', '3102');
