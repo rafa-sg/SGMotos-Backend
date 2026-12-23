@@ -1,6 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
 import {
   ConflictException,
   Injectable,
@@ -9,10 +6,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  carpetaArchivos,
-  extensionDeImagen,
-  RUTA_ARCHIVOS,
-  TAMANO_MAXIMO_FOTO,
+  borrarFoto,
+  guardarFoto,
   type ArchivoSubido,
 } from '../../common/archivos.js';
 import { alcance, type UsuarioSesion } from '../../common/sesion.js';
@@ -119,7 +114,7 @@ export class SucursalesService {
       }
       throw error;
     }
-    await this.borrarArchivo(foto);
+    await borrarFoto(CARPETA, foto);
   }
 
   async guardarFoto(
@@ -127,24 +122,8 @@ export class SucursalesService {
     id: number,
     archivo: ArchivoSubido | undefined,
   ): Promise<string> {
-    if (!archivo) throw new UnprocessableEntityException('Falta el campo foto');
-    if (archivo.size > TAMANO_MAXIMO_FOTO) {
-      throw new UnprocessableEntityException('La foto pesa más de 5 MB');
-    }
-    const extension = extensionDeImagen(archivo.buffer);
-    if (!extension) {
-      throw new UnprocessableEntityException(
-        'La foto debe ser JPG, PNG o WebP',
-      );
-    }
-
     const anterior = (await this.propia(this.prisma, usuario, id)).fotoUrl;
-    const nombre = `${id}-${randomUUID()}.${extension}`;
-    const carpeta = join(carpetaArchivos(), CARPETA);
-    await mkdir(carpeta, { recursive: true });
-    await writeFile(join(carpeta, nombre), archivo.buffer);
-
-    const fotoUrl = `${RUTA_ARCHIVOS}/${CARPETA}/${nombre}`;
+    const fotoUrl = await guardarFoto(CARPETA, id, archivo);
     await this.prisma.$transaction(async (tx) => {
       await tx.sucursal.update({ where: { id }, data: { fotoUrl } });
       await registrarAuditoria(tx, usuario, {
@@ -153,7 +132,7 @@ export class SucursalesService {
         entidadId: id,
       });
     });
-    await this.borrarArchivo(anterior);
+    await borrarFoto(CARPETA, anterior);
     return fotoUrl;
   }
 
@@ -165,15 +144,6 @@ export class SucursalesService {
     const sucursal = await tx.sucursal.findFirst({ where: { id, empresaId } });
     if (!sucursal) throw new NotFoundException('Sucursal no encontrada');
     return sucursal;
-  }
-
-  /** basename evita que una ruta guardada apunte fuera de la carpeta. */
-  private async borrarArchivo(fotoUrl: string | null) {
-    // Las de /img/ las sirve el frontend: no son archivos de la API.
-    if (!fotoUrl?.startsWith(`${RUTA_ARCHIVOS}/${CARPETA}/`)) return;
-    await rm(join(carpetaArchivos(), CARPETA, basename(fotoUrl)), {
-      force: true,
-    });
   }
 
   private async sinNombreRepetido<T>(guardar: () => Promise<T>): Promise<T> {

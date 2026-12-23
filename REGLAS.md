@@ -73,6 +73,15 @@ Aquí están las reglas con las que se programa el sistema. Si otro documento di
 | L2  | Un artículo no se repite en una sucursal con el mismo nombre y marca. El precio puede quedar vacío.                   | Provisional | Sí    |
 | L3  | El stock no queda negativo. Cada cambio queda en la auditoría. Todavía no se venden ni se financian desde el sistema. | Provisional | Sí    |
 
+### Página web y cobros
+
+| N.º | Regla                                                                                                                                                                                                      | Estado      | Hecha |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----- |
+| W1  | La web muestra los modelos visibles que tienen clave, con el precio publicado o «Consultar precio».                                                                                                        | Provisional | Sí    |
+| W2  | Las existencias de la web cuentan solo unidades disponibles y stock de sucursales activas y visibles. Sin existencias, la moto sale «por encargo».                                                         | Provisional | Sí    |
+| W3  | Un artículo se muestra una vez por categoría, nombre y marca, con el menor precio entre sucursales.                                                                                                        | Provisional | Sí    |
+| E1  | Un cliente está en mora si tiene una cuota vencida sin pagar (desde el día siguiente), aunque la mora se cobre desde el mes siguiente. Por vencer: ninguna vencida y una que vence en los próximos 7 días. | Provisional | Sí    |
+
 ### Cierre de caja
 
 | N.º | Regla                                                                                                                         | Estado      | Hecha |
@@ -218,3 +227,4 @@ Las preguntas completas están en [`docs/por-confirmar/`](docs/por-confirmar/).
 | 2026-12-21 | G5, G6, M4, C12, R8                                         | Se pasó a dos roles, Administrador y Vendedor, por pedido del equipo. Antes había Gerente y Cajero (los pidió Rodrigo); el seed los convierte en vendedores. |
 | 2026-12-21 | U1 a U5, M8, J1 a J3                                        | Se programaron usuarios, sucursales para la web, borrado de motos y cierre de caja.                                                                          |
 | 2026-12-21 | L1 a L3                                                     | Se agregó el inventario de electrodomésticos, a pedido del equipo. No había regla.                                                                           |
+| 2026-12-22 | W1 a W3, E1                                                 | Se agregaron el catálogo de la web y el estado de pago de los clientes, a pedido del equipo.                                                                 |

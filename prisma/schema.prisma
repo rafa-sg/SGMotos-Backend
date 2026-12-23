@@ -252,10 +252,25 @@ model Modelo {
   primaMinimaTipo TipoPrima? @map("prima_minima_tipo")
   /// Porcentaje del precio o dólares, según el tipo.
   primaMinima     Decimal?   @map("prima_minima") @db.Decimal(12, 2)
+  /// Identificador de la página web, en minúsculas, como "fxr200".
+  clave           String?    @db.VarChar(50)
+  /// Trabajo, Todo terreno, Automática, Naked, Deportiva, Aventura, Crucero, Cuatrimoto.
+  categoria       String?    @db.VarChar(50)
+  cc              Int?
+  /// Precio de contado publicado. Vacío: «Consultar precio».
+  precioWeb       Decimal?   @map("precio_web") @db.Decimal(12, 2)
+  /// Precio anterior, tachado en la web.
+  precioAntes     Decimal?   @map("precio_antes") @db.Decimal(12, 2)
+  /// Datos técnicos { "Potencia": "15 hp", ... } en el orden en que se muestran.
+  specs           Json?      @db.Json
+  /// Rutas en orden; la primera es la principal. /img/... la sirve el frontend.
+  fotos           String[]   @default([])
+  visibleEnWeb    Boolean    @default(true) @map("visible_en_web")
 
   empresa Empresa @relation(fields: [empresaId], references: [id])
   motos   Moto[]
 
+  @@unique([empresaId, clave])
   @@map("modelos")
 }
 

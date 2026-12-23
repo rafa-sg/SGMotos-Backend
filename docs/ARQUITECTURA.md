@@ -159,29 +159,30 @@ Todas las tablas del negocio llevan `empresa_id`; las operativas llevan además
 `sucursal_id` (regla G11). Los nombres en la base van en snake_case
 (`@map`).
 
-| Tabla                                 | Qué guarda                                                                       |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| `empresas`                            | Empresa. Hoy solo «SGMotos».                                                     |
-| `configuracion`                       | Por empresa: método de interés (FIJO o SALDO), IVA y cuotas para avisar.         |
-| `topes_legales`                       | Tope legal de interés anual con su fecha de inicio. Vacía y sin uso.             |
-| `sucursales`                          | Sucursales de cada empresa, con contacto, mapa y foto para la página pública.    |
-| `roles`, `permisos`, `roles_permisos` | Roles, códigos de permiso y su relación.                                         |
-| `usuarios`                            | Usuarios con su rol, empresa y sucursal (vacía para el administrador).           |
-| `sesiones`                            | Hash del token y vencimiento.                                                    |
-| `perfiles`                            | Perfil de riesgo del cliente con su tasa. Sin uso en la API.                     |
-| `clientes`                            | Datos del cliente; DUI opcional al cotizar y obligatorio al firmar.              |
-| `modelos`                             | Marca y modelo, únicos sin distinguir mayúsculas; prima mínima propia (sin uso). |
-| `motos`                               | Ficha de cada moto: chasis, motor, año, precio y estado.                         |
-| `planes`                              | Plazos, tasa, prima mínima, mora y gastos; fechas de promoción (sin uso).        |
-| `cotizaciones`                        | Cálculo guardado con copia de las condiciones. Hace de borrador.                 |
-| `contratos`                           | Contrato firmado con copia de las condiciones, anulación y recogida.             |
-| `cuotas`                              | Plan de pagos: capital, interés y lo pagado de capital, interés y mora.          |
-| `pagos`                               | Cobros con desglose, efectivo recibido, cambio y anulación.                      |
-| `pagos_cuotas`                        | Cuánto de cada pago fue a cada cuota.                                            |
-| `auditoria`                           | Quién hizo qué, sobre qué registro y cuándo.                                     |
-| `articulos`                           | Electrodomésticos y muebles del almacén, con stock por sucursal.                 |
-| `cierres_caja`                        | Totales de cada mes cerrado, por sucursal. Uno por mes.                          |
-| `facturas`                            | DTE en borrador de una venta o un cobro. Sin conexión con Hacienda.              |
+| Tabla                                 | Qué guarda                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `empresas`                            | Empresa. Hoy solo «SGMotos».                                                                  |
+| `configuracion`                       | Por empresa: método de interés (FIJO o SALDO), IVA y cuotas para avisar.                      |
+| `topes_legales`                       | Tope legal de interés anual con su fecha de inicio. Vacía y sin uso.                          |
+| `sucursales`                          | Sucursales de cada empresa, con contacto, mapa y foto para la página pública.                 |
+| `roles`, `permisos`, `roles_permisos` | Roles, códigos de permiso y su relación.                                                      |
+| `usuarios`                            | Usuarios con su rol, empresa y sucursal (vacía para el administrador).                        |
+| `sesiones`                            | Hash del token y vencimiento.                                                                 |
+| `perfiles`                            | Perfil de riesgo del cliente con su tasa. Sin uso en la API.                                  |
+| `clientes`                            | Datos del cliente; DUI opcional al cotizar y obligatorio al firmar.                           |
+| `modelos`                             | Marca y modelo, únicos sin distinguir mayúsculas; prima mínima propia (sin uso).              |
+| `motos`                               | Ficha de cada moto: chasis, motor, año, precio y estado.                                      |
+| `planes`                              | Plazos, tasa, prima mínima, mora y gastos; fechas de promoción (sin uso).                     |
+| `cotizaciones`                        | Cálculo guardado con copia de las condiciones. Hace de borrador.                              |
+| `contratos`                           | Contrato firmado con copia de las condiciones, anulación y recogida.                          |
+| `cuotas`                              | Plan de pagos: capital, interés y lo pagado de capital, interés y mora.                       |
+| `pagos`                               | Cobros con desglose, efectivo recibido, cambio y anulación.                                   |
+| `pagos_cuotas`                        | Cuánto de cada pago fue a cada cuota.                                                         |
+| `auditoria`                           | Quién hizo qué, sobre qué registro y cuándo.                                                  |
+| `modelos` (web)                       | Además: clave, categoría, cc, precio web y anterior, datos técnicos (JSON con orden) y fotos. |
+| `articulos`                           | Electrodomésticos y muebles del almacén, con stock por sucursal.                              |
+| `cierres_caja`                        | Totales de cada mes cerrado, por sucursal. Uno por mes.                                       |
+| `facturas`                            | DTE en borrador de una venta o un cobro. Sin conexión con Hacienda.                           |
 
 Estados:
 
@@ -199,40 +200,44 @@ mayúsculas, y `CHECK` sobre montos, porcentajes, saldos y anulaciones.
 Swagger en `/docs` y el esquema en `/docs-json` (no se publican con
 `NODE_ENV=production`).
 
-| Módulo        | Ruta                                                                | Acceso                  |
-| ------------- | ------------------------------------------------------------------- | ----------------------- |
-| auth          | `POST /auth/login`                                                  | Pública                 |
-|               | `POST /auth/logout`, `GET /auth/yo`                                 | Sesión                  |
-| sucursales    | `GET /sucursales`                                                   | Sesión                  |
-|               | `GET /sucursales/publicas`                                          | Pública                 |
-|               | `POST`, `PATCH /:id`, `DELETE /:id`, `POST /:id/foto`               | `sucursales.editar`     |
-| usuarios      | `GET /roles`, `GET /usuarios`, `GET /usuarios/:id`                  | `usuarios.administrar`  |
-|               | `POST /usuarios`, `PATCH /usuarios/:id`                             | `usuarios.administrar`  |
-| planes        | `GET /planes`                                                       | `planes.ver`            |
-|               | `POST /planes`, `PATCH /planes/:id`                                 | `planes.editar`         |
-| configuracion | `GET /configuracion`                                                | `planes.ver`            |
-|               | `PATCH /configuracion`                                              | `planes.editar`         |
-| motos         | `GET /motos`, `GET /motos/:id`                                      | `motos.ver`             |
-|               | `POST /motos`, `PATCH /motos/:id`, `DELETE /motos/:id`              | `motos.editar`          |
-| clientes      | `GET /clientes`, `GET /clientes/:id`                                | `clientes.ver`          |
-|               | `POST /clientes`                                                    | `clientes.crear`        |
-|               | `PATCH /clientes/:id`                                               | `clientes.editar`       |
-| cotizaciones  | `POST /cotizaciones/calcular`, `POST /cotizaciones`                 | `cotizaciones.crear`    |
-|               | `GET /cotizaciones`, `GET /cotizaciones/:id`                        | `cotizaciones.ver`      |
-|               | `DELETE /cotizaciones/:id`                                          | `cotizaciones.eliminar` |
-|               | `POST /cotizaciones/:id/firmar`                                     | `contratos.firmar`      |
-| contratos     | `GET /contratos`, `GET /contratos/:id`                              | `contratos.ver`         |
-|               | `POST /contratos/:id/anular`                                        | `contratos.anular`      |
-| pagos         | `POST /contratos/:id/pagos/calcular`, `POST /contratos/:id/pagos`   | `pagos.registrar`       |
-|               | `GET /contratos/:id/pagos`, `GET /pagos/:id`                        | `pagos.ver`             |
-|               | `POST /pagos/:id/anular`                                            | `pagos.anular`          |
-| reportes      | `GET /reportes/ventas`, `/cobros`, `/cuotas-vencidas`               | `reportes.ver`          |
-| articulos     | `GET /articulos`, `GET /articulos/categorias`, `GET /articulos/:id` | `articulos.ver`         |
-|               | `POST`, `PATCH /:id`, `POST /:id/stock`, `DELETE /:id`              | `articulos.editar`      |
-| caja          | `GET /caja/cierres`                                                 | `reportes.ver`          |
-|               | `POST /caja/cierres`                                                | `caja.cerrar`           |
-| facturas      | `GET /facturas`, `GET /facturas/:id`                                | `facturas.ver`          |
-|               | `POST /facturas`, `POST /facturas/:id/emitir` (501)                 | `facturas.crear`        |
+| Módulo        | Ruta                                                                         | Acceso                  |
+| ------------- | ---------------------------------------------------------------------------- | ----------------------- |
+| auth          | `POST /auth/login`                                                           | Pública                 |
+|               | `POST /auth/logout`, `GET /auth/yo`                                          | Sesión                  |
+| sucursales    | `GET /sucursales`                                                            | Sesión                  |
+|               | `GET /sucursales/publicas`                                                   | Pública                 |
+|               | `POST`, `PATCH /:id`, `DELETE /:id`, `POST /:id/foto`                        | `sucursales.editar`     |
+| usuarios      | `GET /roles`, `GET /usuarios`, `GET /usuarios/:id`                           | `usuarios.administrar`  |
+|               | `POST /usuarios`, `PATCH /usuarios/:id`                                      | `usuarios.administrar`  |
+| planes        | `GET /planes`                                                                | `planes.ver`            |
+|               | `POST /planes`, `PATCH /planes/:id`                                          | `planes.editar`         |
+| configuracion | `GET /configuracion`                                                         | `planes.ver`            |
+|               | `PATCH /configuracion`                                                       | `planes.editar`         |
+| motos         | `GET /motos`, `GET /motos/:id`                                               | `motos.ver`             |
+|               | `POST /motos`, `PATCH /motos/:id`, `DELETE /motos/:id`                       | `motos.editar`          |
+| clientes      | `GET /clientes`, `GET /clientes/:id`                                         | `clientes.ver`          |
+|               | `POST /clientes`                                                             | `clientes.crear`        |
+|               | `PATCH /clientes/:id`                                                        | `clientes.editar`       |
+| cotizaciones  | `POST /cotizaciones/calcular`, `POST /cotizaciones`                          | `cotizaciones.crear`    |
+|               | `GET /cotizaciones`, `GET /cotizaciones/:id`                                 | `cotizaciones.ver`      |
+|               | `DELETE /cotizaciones/:id`                                                   | `cotizaciones.eliminar` |
+|               | `POST /cotizaciones/:id/firmar`                                              | `contratos.firmar`      |
+| contratos     | `GET /contratos`, `GET /contratos/:id`                                       | `contratos.ver`         |
+|               | `POST /contratos/:id/anular`                                                 | `contratos.anular`      |
+| pagos         | `POST /contratos/:id/pagos/calcular`, `POST /contratos/:id/pagos`            | `pagos.registrar`       |
+|               | `GET /contratos/:id/pagos`, `GET /pagos/:id`                                 | `pagos.ver`             |
+|               | `POST /pagos/:id/anular`                                                     | `pagos.anular`          |
+| reportes      | `GET /reportes/ventas`, `/cobros`, `/cuotas-vencidas`                        | `reportes.ver`          |
+| articulos     | `GET /articulos`, `GET /articulos/categorias`, `GET /articulos/:id`          | `articulos.ver`         |
+|               | `POST`, `PATCH /:id`, `POST /:id/stock`, `DELETE /:id`                       | `articulos.editar`      |
+| catalogo      | `GET /modelos`, `GET /modelos/:id`                                           | `motos.ver`             |
+|               | `PATCH /modelos/:id`, `POST /modelos/:id/fotos`, `DELETE /modelos/:id/fotos` | `motos.editar`          |
+|               | `GET /catalogo/motos`, `GET /catalogo/articulos`                             | Pública                 |
+|               | `GET /reportes/cuotas-por-vencer`                                            | `reportes.ver`          |
+| caja          | `GET /caja/cierres`                                                          | `reportes.ver`          |
+|               | `POST /caja/cierres`                                                         | `caja.cerrar`           |
+| facturas      | `GET /facturas`, `GET /facturas/:id`                                         | `facturas.ver`          |
+|               | `POST /facturas`, `POST /facturas/:id/emitir` (501)                          | `facturas.crear`        |
 
 Las fotos se guardan en `ARCHIVOS_DIR` (por defecto `./archivos`, fuera de
 git) y se sirven sin sesión en `/archivos/...`.

@@ -1,4 +1,7 @@
-import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { UnprocessableEntityException } from '@nestjs/common';
 
 /** Carpeta de los archivos subidos. Entra en las copias de seguridad. */
 export const carpetaArchivos = (): string =>
@@ -39,4 +42,37 @@ export function extensionDeImagen(
     return 'webp';
   }
   return null;
+}
+
+/**
+ * Valida y guarda una foto subida en archivos/<carpeta>. Devuelve la ruta con
+ * la que la sirve la API, como /archivos/modelos/3-uuid.webp.
+ */
+export async function guardarFoto(
+  carpeta: string,
+  prefijo: string | number,
+  archivo: ArchivoSubido | undefined,
+): Promise<string> {
+  if (!archivo) throw new UnprocessableEntityException('Falta el campo foto');
+  if (archivo.size > TAMANO_MAXIMO_FOTO) {
+    throw new UnprocessableEntityException('La foto pesa más de 5 MB');
+  }
+  const extension = extensionDeImagen(archivo.buffer);
+  if (!extension) {
+    throw new UnprocessableEntityException('La foto debe ser JPG, PNG o WebP');
+  }
+  const nombre = `${prefijo}-${randomUUID()}.${extension}`;
+  const destino = join(carpetaArchivos(), carpeta);
+  await mkdir(destino, { recursive: true });
+  await writeFile(join(destino, nombre), archivo.buffer);
+  return `${RUTA_ARCHIVOS}/${carpeta}/${nombre}`;
+}
+
+/**
+ * Borra una foto de archivos/<carpeta>. Las de /img/ las sirve el frontend y
+ * no se tocan; basename evita salir de la carpeta.
+ */
+export async function borrarFoto(carpeta: string, ruta: string | null) {
+  if (!ruta?.startsWith(`${RUTA_ARCHIVOS}/${carpeta}/`)) return;
+  await rm(join(carpetaArchivos(), carpeta, basename(ruta)), { force: true });
 }

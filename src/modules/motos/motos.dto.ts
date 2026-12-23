@@ -95,6 +95,7 @@ export class EditarMotoDto extends PartialType(DatosMotoDto, {
 export class MotoRespuesta {
   id: number;
   sucursalId: number;
+  modeloId: number;
   chasis: string;
   motor: string;
   marca: string;
@@ -116,6 +117,7 @@ export const aMoto = (
 ): MotoRespuesta => ({
   id: m.id,
   sucursalId: m.sucursalId,
+  modeloId: m.modeloId,
   chasis: m.chasis,
   motor: m.motor,
   marca: m.modelo.marca,
