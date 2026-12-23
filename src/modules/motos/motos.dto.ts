@@ -78,6 +78,14 @@ export class DatosMotoDto {
 
   @EsDinero()
   precio: string;
+
+  /** Obligatorio para facturarla */
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  color?: string | null;
 }
 
 export class CrearMotoDto extends DatosMotoDto {
@@ -101,6 +109,7 @@ export class MotoRespuesta {
   marca: string;
   modelo: string;
   anio: number;
+  color: string | null;
   precio: string;
   estado: EstadoMoto;
 }
@@ -123,6 +132,7 @@ export const aMoto = (
   marca: m.modelo.marca,
   modelo: m.modelo.nombre,
   anio: m.anio,
+  color: m.color,
   precio: aTexto(m.precio),
   estado: m.estado,
 });

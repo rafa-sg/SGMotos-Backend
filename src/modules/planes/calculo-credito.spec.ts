@@ -54,6 +54,8 @@ describe('contratos reales de 2026, sin datos del cliente', () => {
   // La última cuota es la original: los pagos le restaron después centavos.
   it.each([
     ['1649', '330', 12, '1354.00', '158.73', '112.83', '45.90', '112.87'],
+    // Calculadora del sistema anterior: 68.22 de interés y 8.87 de IVA.
+    ['2799', '560', 12, '2274.00', '266.59', '189.50', '77.09', '189.50'],
     ['1799', '200', 30, '1634.00', '109.86', '54.47', '55.39', '54.37'],
     ['1049', '210', 12, '874.00', '102.46', '72.83', '29.63', '72.87'],
   ])(

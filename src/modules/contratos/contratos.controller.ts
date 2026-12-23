@@ -15,6 +15,7 @@ import {
   UsuarioActual,
   type UsuarioSesion,
 } from '../../common/sesion.js';
+import { EmitirDto } from '../dte/emitir.dto.js';
 import {
   aContrato,
   BuscarContratosDto,
@@ -48,7 +49,23 @@ export class ContratosController {
     return aContrato(await this.contratos.obtener(usuario, id));
   }
 
-  /** Anula un contrato firmado y deja la moto disponible. Conserva los pagos */
+  /** Factura la venta de un contrato que no tiene documento vigente */
+  @Post(':id/factura')
+  @HttpCode(200)
+  @Permiso('facturas.crear')
+  async facturar(
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: EmitirDto,
+  ): Promise<ContratoRespuesta> {
+    await this.contratos.facturar(usuario, id, dto);
+    return aContrato(await this.contratos.obtener(usuario, id));
+  }
+
+  /**
+   * Anula un contrato firmado y deja la moto disponible. Conserva los pagos.
+   * Su Factura se invalida antes
+   */
   @Post(':id/anular')
   @HttpCode(200)
   @Permiso('contratos.anular')

@@ -106,11 +106,21 @@ export class MotosService {
     if (dto.precio !== undefined) this.validarPrecio(dto.precio);
     const { marca, modelo, ...datos } = dto;
     const { sucursalId, modelo: actual } = await this.obtener(usuario, id);
+    // A una vendida solo se le completa el color, que exige la factura (M5).
+    const soloColor =
+      Boolean(dto.color) &&
+      Object.entries(dto).every(([k, v]) => k === 'color' || v === undefined);
     return this.sinSerieRepetida(() =>
       this.prisma.$transaction(async (tx) => {
         // La condición va en el UPDATE por si la moto se firma al mismo tiempo.
         const [moto] = await tx.moto.updateManyAndReturn({
-          where: { id, estado: 'DISPONIBLE' },
+          where: {
+            id,
+            OR: [
+              { estado: 'DISPONIBLE' },
+              ...(soloColor ? [{ color: null }] : []),
+            ],
+          },
           data: {
             ...datos,
             modeloId:

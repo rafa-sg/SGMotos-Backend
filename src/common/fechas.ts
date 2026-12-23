@@ -45,3 +45,12 @@ export const diasDelMes = (anio: number, mes: number) => ({
 
 /** Fecha en El Salvador de un instante, como AAAA-MM-DD. */
 export const fechaLocal = (instante: Date): string => formato.format(instante);
+
+const formatoHora = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/El_Salvador',
+  timeStyle: 'medium',
+});
+
+/** Hora en El Salvador de un instante, como HH:MM:SS. */
+export const horaLocal = (instante: Date): string =>
+  formatoHora.format(instante);

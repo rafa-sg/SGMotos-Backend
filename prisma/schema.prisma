@@ -54,6 +54,11 @@ model Empresa {
   auditoria     Auditoria[]
   cierresCaja   CierreCaja[]
   facturas      Factura[]
+  configFiscal  ConfigFiscal?
+  puntosVenta   PuntoVenta[]
+  ventas        Venta[]
+  dtes          Dte[]
+  dteEventos    DteEvento[]
 
   @@map("empresas")
 }
@@ -83,40 +88,54 @@ model TopeLegal {
 }
 
 model Sucursal {
-  id           Int      @id @default(autoincrement())
-  empresaId    Int      @map("empresa_id")
-  nombre       String   @db.VarChar(80)
-  direccion    String?  @db.VarChar(250)
-  telefono     String?  @db.VarChar(20)
-  whatsapp     String?  @db.VarChar(20)
-  departamento String?  @db.VarChar(50)
-  correo       String?  @db.VarChar(150)
+  id                  Int      @id @default(autoincrement())
+  empresaId           Int      @map("empresa_id")
+  nombre              String   @db.VarChar(80)
+  direccion           String?  @db.VarChar(250)
+  telefono            String?  @db.VarChar(20)
+  whatsapp            String?  @db.VarChar(20)
+  departamento        String?  @db.VarChar(50)
+  correo              String?  @db.VarChar(150)
   /// Coordenadas para el mapa de la web.
-  lat          Decimal? @db.Decimal(10, 7)
-  lon          Decimal? @db.Decimal(10, 7)
+  lat                 Decimal? @db.Decimal(10, 7)
+  lon                 Decimal? @db.Decimal(10, 7)
   /// Texto libre, como "Lunes a sábado, 8:00 a 17:00".
-  horario      String?  @db.VarChar(200)
+  horario             String?  @db.VarChar(200)
   /// Enlace al mapa, por ejemplo de Google Maps.
-  mapaUrl      String?  @map("mapa_url") @db.VarChar(500)
+  mapaUrl             String?  @map("mapa_url") @db.VarChar(500)
   /// Ruta que sirve la API, como /archivos/sucursales/3-abc.webp.
-  fotoUrl      String?  @map("foto_url") @db.VarChar(300)
+  fotoUrl             String?  @map("foto_url") @db.VarChar(300)
   /// Si es false, no sale en la página pública, pero sigue operando.
-  visibleEnWeb Boolean  @default(true) @map("visible_en_web")
-  activa       Boolean  @default(true)
+  visibleEnWeb        Boolean  @default(true) @map("visible_en_web")
+  activa              Boolean  @default(true)
+  /// Código que asigna Hacienda, como "S001" o "M001".
+  codigoMh            String?  @map("codigo_mh") @db.VarChar(4)
+  /// Catálogos CAT-009, CAT-012, CAT-013 y CAT-008.
+  tipoEstablecimiento String?  @map("tipo_establecimiento") @db.VarChar(2)
+  codDepartamento     String?  @map("cod_departamento") @db.VarChar(2)
+  codMunicipio        String?  @map("cod_municipio") @db.VarChar(2)
+  codDistrito         String?  @map("cod_distrito") @db.VarChar(2)
 
-  empresa      Empresa      @relation(fields: [empresaId], references: [id])
-  usuarios     Usuario[]
-  clientes     Cliente[]
-  motos        Moto[]
-  articulos    Articulo[]
-  cotizaciones Cotizacion[]
-  contratos    Contrato[]
-  pagos        Pago[]
-  auditoria    Auditoria[]
-  cierresCaja  CierreCaja[]
-  facturas     Factura[]
+  empresa          Empresa          @relation(fields: [empresaId], references: [id])
+  usuarios         Usuario[]
+  clientes         Cliente[]
+  motos            Moto[]
+  articulos        Articulo[]
+  cotizaciones     Cotizacion[]
+  contratos        Contrato[]
+  pagos            Pago[]
+  auditoria        Auditoria[]
+  cierresCaja      CierreCaja[]
+  facturas         Factura[]
+  puntosVenta      PuntoVenta[]
+  ventas           Venta[]
+  articuloUnidades ArticuloUnidad[]
+  dteCorrelativos  DteCorrelativo[]
+  dtes             Dte[]
+  dteEventos       DteEvento[]
 
   @@unique([empresaId, nombre])
+  @@unique([empresaId, codigoMh])
   /// Las demás tablas apuntan a este par: su empresa es la de su sucursal.
   @@unique([id, empresaId])
   @@map("sucursales")
@@ -178,6 +197,10 @@ model Usuario {
   recogidas         Contrato[]   @relation("recogidaPor")
   cierresCaja       CierreCaja[]
   facturas          Factura[]
+  ventas            Venta[]
+  dtes              Dte[]
+  dteEventos        DteEvento[]
+  dteEntregas       DteEntrega[]
 
   @@map("usuarios")
 }
@@ -229,6 +252,14 @@ model Cliente {
   perfilMotivo        String?   @map("perfil_motivo") @db.VarChar(500)
   perfilAsignadoPorId Int?      @map("perfil_asignado_por_id")
   perfilAsignadoEn    DateTime? @map("perfil_asignado_en") @db.Timestamptz(3)
+  correo              String?   @db.VarChar(100)
+  nrc                 String?   @db.VarChar(8)
+  nombreComercial     String?   @map("nombre_comercial") @db.VarChar(150)
+  /// Catálogos CAT-019, CAT-012, CAT-013 y CAT-008. Los exige el crédito fiscal.
+  codActividad        String?   @map("cod_actividad") @db.VarChar(6)
+  codDepartamento     String?   @map("cod_departamento") @db.VarChar(2)
+  codMunicipio        String?   @map("cod_municipio") @db.VarChar(2)
+  codDistrito         String?   @map("cod_distrito") @db.VarChar(2)
   creadoEn            DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
 
   empresa           Empresa      @relation(fields: [empresaId], references: [id])
@@ -237,6 +268,8 @@ model Cliente {
   perfilAsignadoPor Usuario?     @relation("perfilAsignadoPor", fields: [perfilAsignadoPorId], references: [id])
   cotizaciones      Cotizacion[]
   contratos         Contrato[]
+  ventas            Venta[]
+  dtes              Dte[]
 
   @@index([sucursalId, nombre])
   @@map("clientes")
@@ -282,6 +315,7 @@ model Moto {
   motor      String     @unique @db.VarChar(50)
   modeloId   Int        @map("modelo_id")
   anio       Int
+  color      String?    @db.VarChar(40)
   precio     Decimal    @db.Decimal(12, 2)
   estado     EstadoMoto @default(DISPONIBLE)
 
@@ -290,6 +324,7 @@ model Moto {
   modelo       Modelo       @relation(fields: [modeloId], references: [id])
   cotizaciones Cotizacion[]
   contratos    Contrato[]
+  ventaLineas  VentaLinea[]
 
   @@index([sucursalId, estado])
   @@map("motos")
@@ -399,6 +434,7 @@ model Contrato {
   cuotas      Cuota[]
   pagos       Pago[]
   facturas    Factura[]
+  venta       Venta?
 
   @@index([sucursalId, estado])
   @@index([clienteId])
@@ -417,8 +453,9 @@ model Cuota {
   interesPagado    Decimal  @default(0) @map("interes_pagado") @db.Decimal(12, 2)
   moraPagada       Decimal  @default(0) @map("mora_pagada") @db.Decimal(12, 2)
 
-  contrato Contrato    @relation(fields: [contratoId], references: [id])
-  pagos    PagoCuota[]
+  contrato  Contrato       @relation(fields: [contratoId], references: [id])
+  pagos     PagoCuota[]
+  intereses CuotaInteres[]
 
   @@unique([contratoId, numero])
   @@index([fechaVencimiento])
@@ -446,13 +483,14 @@ model Pago {
   anuladoEn         DateTime? @map("anulado_en") @db.Timestamptz(3)
   creadoEn          DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  contrato   Contrato    @relation(fields: [contratoId], references: [id])
-  empresa    Empresa     @relation(fields: [empresaId], references: [id])
-  sucursal   Sucursal    @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
-  usuario    Usuario     @relation("cajero", fields: [usuarioId], references: [id])
-  anuladoPor Usuario?    @relation("pagoAnuladoPor", fields: [anuladoPorId], references: [id])
+  contrato   Contrato       @relation(fields: [contratoId], references: [id])
+  empresa    Empresa        @relation(fields: [empresaId], references: [id])
+  sucursal   Sucursal       @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  usuario    Usuario        @relation("cajero", fields: [usuarioId], references: [id])
+  anuladoPor Usuario?       @relation("pagoAnuladoPor", fields: [anuladoPorId], references: [id])
   cuotas     PagoCuota[]
   facturas   Factura[]
+  intereses  CuotaInteres[]
 
   @@index([contratoId])
   @@index([sucursalId, creadoEn])
@@ -586,6 +624,7 @@ model Articulo {
   categoria  String   @db.VarChar(50)
   nombre     String   @db.VarChar(150)
   marca      String?  @db.VarChar(50)
+  modelo     String?  @db.VarChar(80)
   /// Vacío mientras no tenga precio publicado.
   precio     Decimal? @db.Decimal(12, 2)
   stock      Int      @default(0)
@@ -594,9 +633,430 @@ model Articulo {
   activo     Boolean  @default(true)
   creadoEn   DateTime @default(now()) @map("creado_en") @db.Timestamptz(3)
 
-  empresa  Empresa  @relation(fields: [empresaId], references: [id])
-  sucursal Sucursal @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  empresa     Empresa          @relation(fields: [empresaId], references: [id])
+  sucursal    Sucursal         @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  unidades    ArticuloUnidad[]
+  ventaLineas VentaLinea[]
 
   @@index([empresaId, categoria])
   @@map("articulos")
+}
+
+enum MomentoIvaInteres {
+  AL_VENCER
+  AL_COBRAR
+}
+
+enum TratamientoMora {
+  INTERES_GRAVADO
+  MULTA_CONTRACTUAL
+}
+
+/// Datos fiscales del emisor y decisiones del contador. Lo que está vacío no
+/// se ha decidido: lo que dependa de eso no se puede emitir.
+model ConfigFiscal {
+  empresaId           Int                @id @map("empresa_id")
+  /// Nombre legal que sale como emisor.
+  razonSocial         String?            @map("razon_social") @db.VarChar(250)
+  nombreComercial     String?            @map("nombre_comercial") @db.VarChar(150)
+  /// Catálogo CAT-019.
+  codActividad        String?            @map("cod_actividad") @db.VarChar(6)
+  telefono            String?            @db.VarChar(30)
+  correo              String?            @db.VarChar(100)
+  /// Desde este monto se exige identificar al cliente en la Factura.
+  montoIdentificacion Decimal            @default(25000) @map("monto_identificacion") @db.Decimal(12, 2)
+  preciosIncluyenIva  Boolean?           @map("precios_incluyen_iva")
+  gastosIncluyenIva   Boolean?           @map("gastos_incluyen_iva")
+  momentoIvaInteres   MomentoIvaInteres? @map("momento_iva_interes")
+  tasasIncluyenIva    Boolean?           @map("tasas_incluyen_iva")
+  tratamientoMora     TratamientoMora?   @map("tratamiento_mora")
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@map("config_fiscal")
+}
+
+/// Códigos oficiales de Hacienda. Los carga la migración.
+model CatalogoMh {
+  /// Número del catálogo: "012" es CAT-012.
+  catalogo String @db.VarChar(3)
+  /// Departamento, en municipios y distritos: sus códigos se repiten. Sección, en tributos.
+  grupo    String @default("") @db.VarChar(2)
+  codigo   String @db.VarChar(6)
+  valor    String @db.VarChar(300)
+
+  @@id([catalogo, grupo, codigo])
+  @@map("catalogos_mh")
+}
+
+/// Caja que emite documentos.
+model PuntoVenta {
+  id         Int     @id @default(autoincrement())
+  empresaId  Int     @map("empresa_id")
+  sucursalId Int     @map("sucursal_id")
+  /// Código que asigna Hacienda, como "P001".
+  codigoMh   String  @map("codigo_mh") @db.VarChar(4)
+  nombre     String  @db.VarChar(80)
+  activo     Boolean @default(true)
+
+  empresa    Empresa     @relation(fields: [empresaId], references: [id])
+  sucursal   Sucursal    @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  ventas     Venta[]
+  dtes       Dte[]
+  dteEventos DteEvento[]
+
+  @@unique([sucursalId, codigoMh])
+  /// Ventas y documentos apuntan a este par: la caja es de su sucursal.
+  @@unique([id, sucursalId])
+  @@map("puntos_venta")
+}
+
+/// Último número usado. Es uno por sucursal: la Normativa 7.1.2 no permite
+/// numerar por caja ni por tipo de documento sin una resolución.
+model DteCorrelativo {
+  sucursalId Int    @map("sucursal_id")
+  ambiente   String @db.VarChar(2)
+  anio       Int
+  ultimo     BigInt
+
+  sucursal Sucursal @relation(fields: [sucursalId], references: [id])
+
+  @@id([sucursalId, ambiente, anio])
+  @@map("dte_correlativos")
+}
+
+enum EstadoUnidad {
+  DISPONIBLE
+  VENDIDA
+}
+
+/// Electrodoméstico con número de serie.
+model ArticuloUnidad {
+  id         Int          @id @default(autoincrement())
+  empresaId  Int          @map("empresa_id")
+  sucursalId Int          @map("sucursal_id")
+  articuloId Int          @map("articulo_id")
+  serie      String       @db.VarChar(80)
+  estado     EstadoUnidad @default(DISPONIBLE)
+
+  sucursal    Sucursal     @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  articulo    Articulo     @relation(fields: [articuloId], references: [id])
+  ventaLineas VentaLinea[]
+
+  @@unique([articuloId, serie])
+  @@map("articulo_unidades")
+}
+
+enum EstadoVenta {
+  VIGENTE
+  ANULADA
+}
+
+/// Venta de contado o a crédito. La de crédito apunta a su contrato.
+model Venta {
+  id                Int         @id @default(autoincrement())
+  empresaId         Int         @map("empresa_id")
+  sucursalId        Int         @map("sucursal_id")
+  puntoVentaId      Int?        @map("punto_venta_id")
+  usuarioId         Int         @map("usuario_id")
+  /// Vacío: consumidor final sin identificar.
+  clienteId         Int?        @map("cliente_id")
+  contratoId        Int?        @unique @map("contrato_id")
+  /// Repetirla no vende dos veces.
+  claveIdempotencia String      @unique @map("clave_idempotencia") @db.Uuid
+  estado            EstadoVenta @default(VIGENTE)
+  /// CAT-016: 1 contado, 2 crédito total, 3 prima y saldo a crédito.
+  condicion         Int
+  total             Decimal     @db.Decimal(12, 2)
+  /// [{ codigo, monto, referencia, plazo, periodo }], montos en texto.
+  pagos             Json
+  creadoEn          DateTime    @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa    Empresa      @relation(fields: [empresaId], references: [id])
+  sucursal   Sucursal     @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  puntoVenta PuntoVenta?  @relation(fields: [puntoVentaId, sucursalId], references: [id, sucursalId], onDelete: Restrict)
+  usuario    Usuario      @relation(fields: [usuarioId], references: [id])
+  cliente    Cliente?     @relation(fields: [clienteId], references: [id])
+  contrato   Contrato?    @relation(fields: [contratoId], references: [id])
+  lineas     VentaLinea[]
+  dtes       Dte[]
+
+  @@index([sucursalId, creadoEn])
+  @@map("ventas")
+}
+
+/// Una moto o un artículo. La descripción es la que sale en el documento.
+model VentaLinea {
+  id               Int     @id @default(autoincrement())
+  ventaId          Int     @map("venta_id")
+  numero           Int
+  motoId           Int?    @map("moto_id")
+  articuloId       Int?    @map("articulo_id")
+  articuloUnidadId Int?    @map("articulo_unidad_id")
+  /// Un cargo, como los gastos: no es una moto ni un artículo.
+  esServicio       Boolean @default(false) @map("es_servicio")
+  descripcion      String  @db.VarChar(1500)
+  cantidad         Int
+  precioUnitario   Decimal @map("precio_unitario") @db.Decimal(12, 2)
+  descuento        Decimal @default(0) @db.Decimal(12, 2)
+  total            Decimal @db.Decimal(12, 2)
+
+  venta          Venta           @relation(fields: [ventaId], references: [id])
+  moto           Moto?           @relation(fields: [motoId], references: [id])
+  articulo       Articulo?       @relation(fields: [articuloId], references: [id])
+  articuloUnidad ArticuloUnidad? @relation(fields: [articuloUnidadId], references: [id])
+
+  @@unique([ventaId, numero])
+  @@map("venta_lineas")
+}
+
+enum ConceptoInteres {
+  INTERES
+  MORA
+}
+
+/// Interés o mora por facturar. Guarda las dos fechas porque el contador no
+/// ha dicho si el IVA se causa al vencer la cuota o al cobrarla.
+model CuotaInteres {
+  id               Int             @id @default(autoincrement())
+  cuotaId          Int             @map("cuota_id")
+  pagoId           Int?            @map("pago_id")
+  concepto         ConceptoInteres
+  /// Como se cobró, sin separar el IVA.
+  monto            Decimal         @db.Decimal(12, 2)
+  fechaVencimiento DateTime        @map("fecha_vencimiento") @db.Date
+  fechaCobro       DateTime?       @map("fecha_cobro") @db.Date
+
+  cuota Cuota @relation(fields: [cuotaId], references: [id])
+  pago  Pago? @relation(fields: [pagoId], references: [id])
+  dtes  Dte[]
+
+  @@map("cuota_intereses")
+}
+
+enum EstadoDte {
+  PENDIENTE
+  GENERADO
+  FIRMADO
+  TRANSMITIENDO
+  SELLADO
+  INVALIDADO
+  ERROR_VALIDACION
+  RECHAZADO
+  INCIERTO
+  CONTINGENCIA
+}
+
+/// Documento tributario electrónico. Un trigger impide cambiarlo o borrarlo
+/// después del sello: solo puede pasar a INVALIDADO.
+model Dte {
+  id                Int       @id @default(autoincrement())
+  empresaId         Int       @map("empresa_id")
+  sucursalId        Int       @map("sucursal_id")
+  puntoVentaId      Int       @map("punto_venta_id")
+  /// "00" pruebas, "01" producción.
+  ambiente          String    @db.VarChar(2)
+  tipoDte           String    @map("tipo_dte") @db.VarChar(2)
+  version           Int
+  /// Postgres lo guarda en minúsculas; el documento lo lleva en mayúsculas.
+  codigoGeneracion  String    @unique @map("codigo_generacion") @db.Uuid
+  /// Se repite cada año, porque la numeración vuelve a 1.
+  numeroControl     String?   @map("numero_control") @db.VarChar(31)
+  anio              Int
+  estado            EstadoDte @default(PENDIENTE)
+  /// Sellado con observaciones de Hacienda. Sigue siendo válido.
+  observado         Boolean   @default(false)
+  /// Repetirla devuelve el mismo documento.
+  claveIdempotencia String    @unique @map("clave_idempotencia") @db.Uuid
+
+  /// Qué documenta. Las notas y remisiones usan dte_relacionados.
+  ventaId        Int?    @map("venta_id")
+  cuotaInteresId Int?    @map("cuota_interes_id")
+  /// El documento con error que este sustituye.
+  reemplazaAId   Int?    @map("reemplaza_a_id")
+  /// Es el documento vigente de su venta o interés: solo puede haber uno.
+  esVigente      Boolean @default(true) @map("es_vigente")
+  clienteId      Int?    @map("cliente_id")
+
+  fechaEmision     DateTime? @map("fecha_emision") @db.Date
+  /// CAT-005. Solo en contingencia.
+  tipoContingencia Int?      @map("tipo_contingencia")
+  totalPagar       Decimal?  @map("total_pagar") @db.Decimal(14, 2)
+  /// Texto exacto del JSON: no se reordena ni se reescribe.
+  documento        String?   @db.Text
+  documentoFirmado String?   @map("documento_firmado") @db.Text
+  /// Última respuesta de Hacienda, completa.
+  respuesta        Json?     @db.Json
+  selloRecepcion   String?   @map("sello_recepcion") @db.VarChar(40)
+  selladoEn        DateTime? @map("sellado_en") @db.Timestamptz(3)
+  /// Cola: cuándo toca procesarlo. Vacío: no hay nada pendiente. Mientras se
+  /// procesa es el límite del turno, por si el servidor se cae a medias.
+  proximoIntentoEn DateTime? @map("proximo_intento_en") @db.Timestamptz(3)
+  /// Envíos o consultas seguidos sin respuesta clara.
+  intentos         Int       @default(0)
+  ultimoError      String?   @map("ultimo_error") @db.VarChar(1000)
+  creadoPorId      Int       @map("creado_por_id")
+  creadoEn         DateTime  @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa       Empresa              @relation(fields: [empresaId], references: [id])
+  sucursal      Sucursal             @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  puntoVenta    PuntoVenta           @relation(fields: [puntoVentaId, sucursalId], references: [id, sucursalId], onDelete: Restrict)
+  venta         Venta?               @relation(fields: [ventaId], references: [id])
+  cuotaInteres  CuotaInteres?        @relation(fields: [cuotaInteresId], references: [id])
+  cliente       Cliente?             @relation(fields: [clienteId], references: [id])
+  reemplazaA    Dte?                 @relation("reemplazo", fields: [reemplazaAId], references: [id])
+  reemplazos    Dte[]                @relation("reemplazo")
+  creadoPor     Usuario              @relation(fields: [creadoPorId], references: [id])
+  transmisiones DteTransmision[]
+  relacionados  DteRelacionado[]     @relation("origen")
+  citadoEn      DteRelacionado[]     @relation("citado")
+  eventos       DteEventoDocumento[] @relation("afectado")
+  reemplazoEn   DteEventoDocumento[] @relation("reemplazoDeEvento")
+  entregas      DteEntrega[]
+
+  @@unique([empresaId, ambiente, anio, numeroControl])
+  @@index([sucursalId, creadoEn])
+  @@index([estado])
+  @@index([proximoIntentoEn])
+  @@map("dte")
+}
+
+/// Documento que cita una nota, una remisión o una factura.
+model DteRelacionado {
+  id              Int      @id @default(autoincrement())
+  dteId           Int      @map("dte_id")
+  /// Vacío si el documento se emitió fuera de este sistema.
+  relacionadoId   Int?     @map("relacionado_id")
+  tipoDocumento   String   @map("tipo_documento") @db.VarChar(2)
+  /// CAT-007: 1 físico, 2 electrónico.
+  tipoGeneracion  Int      @map("tipo_generacion")
+  numeroDocumento String   @map("numero_documento") @db.VarChar(36)
+  fechaEmision    DateTime @map("fecha_emision") @db.Date
+
+  dte         Dte  @relation("origen", fields: [dteId], references: [id])
+  relacionado Dte? @relation("citado", fields: [relacionadoId], references: [id])
+
+  @@unique([dteId, numeroDocumento])
+  @@map("dte_relacionados")
+}
+
+enum TipoEvento {
+  INVALIDACION
+  CONTINGENCIA
+  RETORNO
+}
+
+/// Evento ante Hacienda. También es inalterable después del sello.
+model DteEvento {
+  id                   Int        @id @default(autoincrement())
+  empresaId            Int        @map("empresa_id")
+  sucursalId           Int        @map("sucursal_id")
+  puntoVentaId         Int        @map("punto_venta_id")
+  ambiente             String     @db.VarChar(2)
+  tipo                 TipoEvento
+  version              Int
+  codigoGeneracion     String     @unique @map("codigo_generacion") @db.Uuid
+  claveIdempotencia    String     @unique @map("clave_idempotencia") @db.Uuid
+  estado               EstadoDte  @default(PENDIENTE)
+  /// CAT-024 en la invalidación, CAT-005 en la contingencia.
+  motivoCodigo         Int?       @map("motivo_codigo")
+  motivo               String?    @db.VarChar(500)
+  /// Solo en contingencia.
+  inicio               DateTime?  @db.Timestamptz(3)
+  fin                  DateTime?  @db.Timestamptz(3)
+  responsableNombre    String?    @map("responsable_nombre") @db.VarChar(100)
+  responsableTipoDoc   String?    @map("responsable_tipo_doc") @db.VarChar(2)
+  responsableDocumento String?    @map("responsable_documento") @db.VarChar(25)
+  solicitaNombre       String?    @map("solicita_nombre") @db.VarChar(100)
+  solicitaTipoDoc      String?    @map("solicita_tipo_doc") @db.VarChar(2)
+  solicitaDocumento    String?    @map("solicita_documento") @db.VarChar(20)
+  documento            String?    @db.Text
+  documentoFirmado     String?    @map("documento_firmado") @db.Text
+  respuesta            Json?      @db.Json
+  selloRecepcion       String?    @map("sello_recepcion") @db.VarChar(40)
+  selladoEn            DateTime?  @map("sellado_en") @db.Timestamptz(3)
+  /// Cola, igual que en dte.
+  proximoIntentoEn     DateTime?  @map("proximo_intento_en") @db.Timestamptz(3)
+  intentos             Int        @default(0)
+  ultimoError          String?    @map("ultimo_error") @db.VarChar(1000)
+  /// Quién lo hizo en el sistema.
+  usuarioId            Int        @map("usuario_id")
+  creadoEn             DateTime   @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  empresa       Empresa              @relation(fields: [empresaId], references: [id])
+  sucursal      Sucursal             @relation(fields: [sucursalId, empresaId], references: [id, empresaId], onDelete: Restrict)
+  puntoVenta    PuntoVenta           @relation(fields: [puntoVentaId, sucursalId], references: [id, sucursalId], onDelete: Restrict)
+  usuario       Usuario              @relation(fields: [usuarioId], references: [id])
+  documentos    DteEventoDocumento[]
+  transmisiones DteTransmision[]
+
+  @@index([sucursalId, creadoEn])
+  @@index([proximoIntentoEn])
+  @@map("dte_eventos")
+}
+
+model DteEventoDocumento {
+  eventoId    Int  @map("evento_id")
+  dteId       Int  @map("dte_id")
+  /// En la invalidación por error, el documento que lo sustituye.
+  reemplazoId Int? @map("reemplazo_id")
+
+  evento    DteEvento @relation(fields: [eventoId], references: [id])
+  dte       Dte       @relation("afectado", fields: [dteId], references: [id])
+  reemplazo Dte?      @relation("reemplazoDeEvento", fields: [reemplazoId], references: [id])
+
+  @@id([eventoId, dteId])
+  @@index([dteId])
+  @@map("dte_evento_documentos")
+}
+
+enum AccionTransmision {
+  ENVIO
+  CONSULTA
+}
+
+/// Cada llamada a Hacienda. Se crea antes de llamar y se completa una sola
+/// vez con la respuesta. Nunca guarda el token ni las claves.
+model DteTransmision {
+  id          Int               @id @default(autoincrement())
+  dteId       Int?              @map("dte_id")
+  eventoId    Int?              @map("evento_id")
+  accion      AccionTransmision
+  estadoHttp  Int?              @map("estado_http")
+  respuesta   Json?             @db.Json
+  error       String?           @db.VarChar(1000)
+  iniciadaEn  DateTime          @default(now()) @map("iniciada_en") @db.Timestamptz(3)
+  terminadaEn DateTime?         @map("terminada_en") @db.Timestamptz(3)
+
+  dte    Dte?       @relation(fields: [dteId], references: [id])
+  evento DteEvento? @relation(fields: [eventoId], references: [id])
+
+  @@index([dteId])
+  @@index([eventoId])
+  @@map("dte_transmisiones")
+}
+
+enum MedioEntrega {
+  CORREO
+  MENSAJERIA
+  DESCARGA
+  IMPRESO
+}
+
+/// Prueba de que el documento se entregó o se puso a disposición del cliente.
+model DteEntrega {
+  id        Int          @id @default(autoincrement())
+  dteId     Int          @map("dte_id")
+  medio     MedioEntrega
+  destino   String?      @db.VarChar(150)
+  exitosa   Boolean
+  detalle   String?      @db.VarChar(500)
+  usuarioId Int?         @map("usuario_id")
+  creadoEn  DateTime     @default(now()) @map("creado_en") @db.Timestamptz(3)
+
+  dte     Dte      @relation(fields: [dteId], references: [id])
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([dteId])
+  @@map("dte_entregas")
 }

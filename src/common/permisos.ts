@@ -23,6 +23,7 @@ export const PERMISOS = [
   'caja.cerrar',
   'facturas.ver',
   'facturas.crear',
+  'facturas.invalidar',
 ] as const;
 
 export type CodigoPermiso = (typeof PERMISOS)[number];

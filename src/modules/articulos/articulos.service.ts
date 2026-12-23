@@ -160,6 +160,12 @@ export class ArticulosService {
 
   async eliminar(usuario: UsuarioSesion, id: number) {
     const { sucursalId } = await this.obtener(usuario, id);
+    const vendidas = await this.prisma.articuloUnidad.count({
+      where: { articuloId: id },
+    });
+    if (vendidas > 0) {
+      throw new ConflictException('El artículo ya tiene ventas. Desactívalo');
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.articulo.delete({ where: { id } });
       await registrarAuditoria(tx, usuario, {

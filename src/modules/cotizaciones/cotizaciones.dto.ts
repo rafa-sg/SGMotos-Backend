@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   Matches,
@@ -61,6 +62,17 @@ export class FirmarDto {
     message: 'fechaPrimeraCuota debe tener el formato AAAA-MM-DD',
   })
   fechaPrimeraCuota?: string;
+
+  /** Caja que factura la venta. Sin ella, el contrato queda sin documento */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  puntoVentaId?: number;
+
+  /** 01 Factura, 03 crédito fiscal. Por defecto, 01 */
+  @IsOptional()
+  @IsIn(['01', '03'])
+  tipoDocumento?: '01' | '03';
 }
 
 export class OpcionCuota {

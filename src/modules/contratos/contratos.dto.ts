@@ -105,6 +105,8 @@ export class ContratoRespuesta {
   exigibleHoy: string;
   /** Lo necesario para cancelar todas las cuotas hoy */
   totalPendiente: string;
+  /** Su Factura o crédito fiscal vigente: consúltala en /dte/:id */
+  dteId: number | null;
   /** Solo en contratos anulados */
   anulacion: AnulacionRespuesta | null;
   cuotas: CuotaRespuesta[];
@@ -115,6 +117,9 @@ export const incluirEnContrato = {
   moto: { include: incluirEnMoto },
   usuario: { select: { nombre: true } },
   anuladoPor: { select: { nombre: true } },
+  venta: {
+    select: { dtes: { where: { esVigente: true }, select: { id: true } } },
+  },
   cuotas: {
     orderBy: { numero: 'asc' },
     include: {
@@ -158,6 +163,7 @@ export function aContrato(
     interesVencido: aTexto(sumar(vencidas.map((x) => x.pendiente.interes))),
     exigibleHoy: aTexto(cuenta.exigibleHoy),
     totalPendiente: aTexto(cuenta.totalPendiente),
+    dteId: c.venta?.dtes[0]?.id ?? null,
     anulacion: aAnulacion(c),
     cuotas: cuenta.cuotas.map(({ cuota, pendiente, total, pagada }) => ({
       id: cuota.id,

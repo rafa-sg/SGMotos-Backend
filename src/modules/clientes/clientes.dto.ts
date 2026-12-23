@@ -1,6 +1,7 @@
 import { PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsEmail,
   IsIn,
   IsInt,
   IsOptional,
@@ -62,8 +63,8 @@ export class DatosClienteDto {
   /** @example "0000-000000-000-0" */
   @IsOptional()
   @Recortar()
-  @Matches(/^\d{4}-\d{6}-\d{3}-\d$/, {
-    message: 'nit debe tener el formato 0000-000000-000-0',
+  @Matches(/^(\d{4}-\d{6}-\d{3}-\d|\d{8}-\d)$/, {
+    message: 'nit debe tener el formato 0000-000000-000-0 o 00000000-0',
   })
   nit?: string;
 
@@ -93,6 +94,45 @@ export class DatosClienteDto {
   @IsString()
   @MaxLength(250)
   direccionTrabajo?: string;
+
+  /** Al que se manda la factura */
+  @IsOptional()
+  @Recortar()
+  @IsEmail()
+  @MaxLength(100)
+  correo?: string | null;
+
+  /** Con estos datos se le puede dar crédito fiscal. De 2 a 8 dígitos */
+  @IsOptional()
+  @Recortar()
+  @Matches(/^\d{1,7}-?\d$/, { message: 'nrc lleva de 2 a 8 dígitos' })
+  nrc?: string | null;
+
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(150)
+  nombreComercial?: string | null;
+
+  /** CAT-019 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(6)
+  codActividad?: string | null;
+
+  /** CAT-012, CAT-013 y CAT-008: van los tres juntos */
+  @IsOptional()
+  @Matches(/^\d{2}$/)
+  codDepartamento?: string | null;
+
+  @IsOptional()
+  @Matches(/^\d{2}$/)
+  codMunicipio?: string | null;
+
+  @IsOptional()
+  @Matches(/^\d{2}$/)
+  codDistrito?: string | null;
 }
 
 export class CrearClienteDto extends DatosClienteDto {
@@ -119,6 +159,13 @@ export class ClienteRespuesta {
   telefonoTrabajo: string | null;
   direccionCasa: string | null;
   direccionTrabajo: string | null;
+  correo: string | null;
+  nrc: string | null;
+  nombreComercial: string | null;
+  codActividad: string | null;
+  codDepartamento: string | null;
+  codMunicipio: string | null;
+  codDistrito: string | null;
 }
 
 export class ResumenPago {
@@ -154,4 +201,11 @@ export const aCliente = (c: Cliente): ClienteRespuesta => ({
   telefonoTrabajo: c.telefonoTrabajo,
   direccionCasa: c.direccionCasa,
   direccionTrabajo: c.direccionTrabajo,
+  correo: c.correo,
+  nrc: c.nrc,
+  nombreComercial: c.nombreComercial,
+  codActividad: c.codActividad,
+  codDepartamento: c.codDepartamento,
+  codMunicipio: c.codMunicipio,
+  codDistrito: c.codDistrito,
 });

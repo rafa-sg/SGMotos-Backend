@@ -13,6 +13,7 @@ import { aCliente } from './clientes.dto.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { registrarAuditoria } from '../auditoria/auditoria.js';
 import { estadoDeCuenta } from '../contratos/estado-de-cuenta.js';
+import { exigirCodigo } from '../dte/catalogos/catalogos.js';
 import { sucursalParaCrear } from '../sucursales/sucursal-para-crear.js';
 import type {
   BuscarClientesDto,
@@ -136,6 +137,7 @@ export class ClientesService {
     sucursalId: number,
     datos: DatosClienteDto,
   ): Promise<Cliente> {
+    exigirCodigosFiscales(datos);
     const cliente = await this.sinDuiRepetido(() =>
       tx.cliente.create({
         data: { ...datos, empresaId: usuario.empresaId, sucursalId },
@@ -162,6 +164,7 @@ export class ClientesService {
           'No se puede quitar el DUI de un cliente con contrato',
         );
       }
+      exigirCodigosFiscales({ ...actual, ...sinOmitidos(datos) });
       const cliente = await this.sinDuiRepetido(() =>
         tx.cliente.update({ where: { id }, data: datos }),
       );
@@ -189,6 +192,32 @@ export class ClientesService {
       throw error;
     }
   }
+}
+
+const sinOmitidos = <T extends object>(datos: T) =>
+  Object.fromEntries(
+    Object.entries(datos).filter(([, valor]) => valor !== undefined),
+  ) as Partial<T>;
+
+function exigirCodigosFiscales(
+  c: Partial<
+    Pick<
+      Cliente,
+      'codActividad' | 'codDepartamento' | 'codMunicipio' | 'codDistrito'
+    >
+  >,
+) {
+  if (c.codActividad) exigirCodigo('019', c.codActividad);
+  const lugar = [c.codDepartamento, c.codMunicipio, c.codDistrito];
+  if (!lugar.some(Boolean)) return;
+  if (!c.codDepartamento || !c.codMunicipio || !c.codDistrito) {
+    throw new UnprocessableEntityException(
+      'El departamento, el municipio y el distrito van juntos',
+    );
+  }
+  exigirCodigo('012', c.codDepartamento);
+  exigirCodigo('013', c.codMunicipio, c.codDepartamento);
+  exigirCodigo('008', c.codDistrito, c.codDepartamento);
 }
 
 type ContratoParaResumen = Parameters<typeof estadoDeCuenta>[0];
