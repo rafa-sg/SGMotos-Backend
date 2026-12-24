@@ -326,6 +326,17 @@ try {
   }
   await prisma.moto.createMany({ data: unidades, skipDuplicates: true });
 
+  // Las marcas de esos modelos. Las que ya están conservan su logo.
+  const conLogo = [...new Set(MODELOS_WEB.map((m) => m.marca.toLowerCase()))];
+  await prisma.$executeRaw`
+    INSERT INTO marcas (empresa_id, nombre, logo_url)
+    SELECT empresa_id, min(marca),
+           CASE WHEN lower(marca) = ANY(${conLogo})
+             THEN '/img/marcas/' || lower(marca) || '.webp' END
+    FROM modelos WHERE empresa_id = ${empresaId}
+    GROUP BY empresa_id, lower(marca)
+    ON CONFLICT DO NOTHING`;
+
   // Precio a dos de cada tres artículos; el resto, «Consultar precio».
   const BASE: Record<string, number> = {
     Cocina: 329,

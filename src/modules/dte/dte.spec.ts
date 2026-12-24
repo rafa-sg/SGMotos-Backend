@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Decimal } from '../../common/dinero.js';
 import { leerAmbiente } from './ambiente.js';
 import { CATALOGOS, valorCatalogo } from './catalogos/catalogos.js';
@@ -60,7 +60,7 @@ describe('schemas de Hacienda', () => {
     const archivos = readdirSync(copias);
     expect(archivos).toHaveLength(8);
     for (const archivo of archivos) {
-      const ruta = rutas.find((r) => r.endsWith(`/${archivo}`));
+      const ruta = rutas.find((r) => basename(r) === archivo);
       expect(ruta, archivo).toBeDefined();
       expect(readFileSync(join(copias, archivo))).toEqual(
         readFileSync(join(originales, ruta!)),

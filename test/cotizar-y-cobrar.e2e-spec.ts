@@ -281,6 +281,29 @@ describe('cotizar', () => {
     ).toMatchObject({ montoFinanciado: '900.00', cuota: '300.00' });
   });
 
+  it('calcula con la tasa y los gastos negociados', async () => {
+    const motoId = await crearMoto();
+    const calcular = async (cambio: object) => {
+      const r = await vendedor1
+        .post('/cotizaciones/calcular')
+        .send({ motoId, prima: '100.00', ...cambio })
+        .expect(200);
+      return (r.body as { opciones: OpcionCuota[] }).opciones;
+    };
+    const negociado = { tasa: '2.5', gastosAdministrativos: '50.00' };
+    const [tres, cuatro] = await calcular(negociado);
+    // La promoción de tasa 0 no cambia de tasa.
+    expect(tres).toMatchObject({ tasa: '0', montoFinanciado: '950.00' });
+    // 950 / 4 + 950 x 2.5 % x 1.13.
+    expect(cuatro).toMatchObject({
+      tasa: '2.5',
+      gastosAdministrativos: '50.00',
+      cuota: '264.34',
+    });
+    const [sinGastos] = await calcular({ ...negociado, sinGastos: true });
+    expect(sinGastos.montoFinanciado).toBe('900.00');
+  });
+
   it('rechaza prima baja, dinero como número y plazo sin plan', async () => {
     const base = {
       motoId: await crearMoto(),
@@ -296,6 +319,14 @@ describe('cotizar', () => {
     await enviar({ plazoMeses: 25 }).expect(422);
     await enviar({ clienteId: 1 }).expect(400);
     await enviar({ precio: '1.00' }).expect(400);
+    await enviar({ tasa: 2.5 }).expect(400);
+    await enviar({ tasa: '-1' }).expect(400);
+    await enviar({ gastosAdministrativos: '-1.00' }).expect(400);
+    await enviar({
+      tasa: '99.99',
+      plazoMeses: 24,
+      gastosAdministrativos: '999999999',
+    }).expect(422);
   });
 
   it('no repite un DUI ni deja un cliente a medias', async () => {
@@ -371,6 +402,75 @@ describe('firmar', () => {
     );
     expect(respuestas.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await prisma.contrato.count({ where: { motoId } })).toBe(1);
+  });
+
+  it('guarda el color al firmar solo si la moto no tiene', async () => {
+    for (const [antes, despues] of [
+      [null, 'Rojo'],
+      ['Negro', 'Negro'],
+    ]) {
+      const motoId = await crearMoto();
+      await prisma.moto.update({
+        where: { id: motoId },
+        data: { color: antes },
+      });
+      const { id } = await cotizar({ motoId, dui: siguienteDui() });
+      const ruta = `/cotizaciones/${id}/firmar`;
+      await vendedor1.post(ruta).send({ color: '  ' }).expect(400);
+      const r = await vendedor1.post(ruta).send({ color: ' Rojo ' });
+      expect(r.status).toBe(201);
+      expect((r.body as ContratoRespuesta).moto.color).toBe(despues);
+    }
+  });
+
+  it('firma lo negociado y sigue comparando el resto con el plan', async () => {
+    const plan = await prisma.plan.findFirstOrThrow({
+      where: { empresaId, plazoMinimo: 4 },
+    });
+    const preparar = async (agente: Agente, cambio: object) => {
+      const r = await agente
+        .post('/cotizaciones')
+        .send({
+          motoId: await crearMoto(),
+          prima: '100.00',
+          plazoMeses: 4,
+          cliente: { nombre: 'Persona Inventada', dui: siguienteDui() },
+          ...cambio,
+        })
+        .expect(201);
+      const { id } = r.body as { id: number };
+      return () => agente.post(`/cotizaciones/${id}/firmar`).send({});
+    };
+    const negociado = { tasa: '2.5', gastosAdministrativos: '50.00' };
+    for (const agente of [vendedor1, admin]) {
+      const r = await (await preparar(agente, negociado))().expect(201);
+      expect(r.body).toMatchObject({
+        tasa: '2.5',
+        gastosAdministrativos: '50.00',
+        montoFinanciado: '950.00',
+        cuota: '264.34',
+      });
+    }
+
+    const todo = await preparar(vendedor1, negociado);
+    const soloTasa = await preparar(vendedor1, { tasa: '2.5' });
+    const soloGastos = await preparar(vendedor1, {
+      gastosAdministrativos: '50.00',
+    });
+    const cambiar = (data: object) =>
+      prisma.plan.update({ where: { id: plan.id }, data });
+    try {
+      await cambiar({ tasa: '3.5' });
+      await soloGastos().expect(409);
+      await cambiar({ tasa: plan.tasa, gastosAdministrativos: '40' });
+      await soloTasa().expect(409);
+      await todo().expect(201);
+    } finally {
+      await cambiar({
+        tasa: plan.tasa,
+        gastosAdministrativos: plan.gastosAdministrativos,
+      });
+    }
   });
 
   it('no firma si el precio cambió después de cotizar', async () => {

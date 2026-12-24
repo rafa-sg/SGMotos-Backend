@@ -4,13 +4,16 @@ import {
   IsIn,
   IsInt,
   IsOptional,
+  IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { aTexto } from '../../common/dinero.js';
-import { EsDinero } from '../../common/validacion.js';
+import { EsDinero, EsPorcentaje, Recortar } from '../../common/validacion.js';
 import { MetodoInteres, type Prisma } from '../../generated/prisma/client.js';
 import {
   aCliente,
@@ -31,6 +34,19 @@ export class CalcularDto {
   @IsOptional()
   @IsBoolean()
   sinGastos?: boolean;
+
+  /**
+   * Porcentaje mensual negociado, sin IVA. Reemplaza el del plan, salvo en los
+   * planes con tasa 0
+   */
+  @IsOptional()
+  @EsPorcentaje()
+  tasa?: string;
+
+  /** Gastos negociados. Reemplazan los del plan. Con sinGastos no se usan */
+  @IsOptional()
+  @EsDinero()
+  gastosAdministrativos?: string;
 }
 
 export class CrearCotizacionDto extends CalcularDto {
@@ -73,6 +89,14 @@ export class FirmarDto {
   @IsOptional()
   @IsIn(['01', '03'])
   tipoDocumento?: '01' | '03';
+
+  /** Se guarda en la moto solo si todavía no tiene color */
+  @IsOptional()
+  @Recortar()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  color?: string;
 }
 
 export class OpcionCuota {

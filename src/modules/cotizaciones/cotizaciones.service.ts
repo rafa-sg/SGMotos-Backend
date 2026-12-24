@@ -28,6 +28,9 @@ import {
   type OpcionCuota,
 } from './cotizaciones.dto.js';
 
+/** Límite técnico: las columnas de dinero guardan 10 dígitos enteros. */
+const MONTO_MAXIMO = new Decimal('10000000000');
+
 @Injectable()
 export class CotizacionesService {
   constructor(
@@ -50,6 +53,7 @@ export class CotizacionesService {
 
     const opciones = new Map<number, OpcionCuota>();
     for (const plan of planes) {
+      const tasa = this.tasaDe(plan, dto);
       const gastos = this.gastosDe(plan, dto);
       const montoFinanciado = calcularFinanciado(moto.precio, prima, gastos);
       const primaMinima = calcularPrimaMinima(
@@ -60,7 +64,7 @@ export class CotizacionesService {
         if (opciones.has(plazo)) continue;
         const credito = calcularCredito({
           montoFinanciado,
-          tasa: plan.tasa,
+          tasa,
           plazoMeses: plazo,
           metodoInteres,
           ivaPorcentaje,
@@ -69,7 +73,7 @@ export class CotizacionesService {
           plazoMeses: plazo,
           planId: plan.id,
           plan: plan.nombre,
-          tasa: plan.tasa.toString(),
+          tasa: tasa.toString(),
           gastosAdministrativos: aTexto(gastos),
           primaNeta: aTexto(prima.minus(gastos)),
           montoFinanciado: aTexto(montoFinanciado),
@@ -111,6 +115,7 @@ export class CotizacionesService {
 
       const prima = new Decimal(dto.prima);
       this.validarPrima(moto, prima);
+      const tasa = this.tasaDe(plan, dto);
       const gastos = this.gastosDe(plan, dto);
       const montoFinanciado = calcularFinanciado(moto.precio, prima, gastos);
       const primaMinima = calcularPrimaMinima(
@@ -136,12 +141,17 @@ export class CotizacionesService {
       );
       const condiciones = {
         montoFinanciado,
-        tasa: plan.tasa,
+        tasa,
         plazoMeses: dto.plazoMeses,
         metodoInteres,
         ivaPorcentaje,
       };
       const credito = calcularCredito(condiciones);
+      if (montoFinanciado.plus(credito.totalIntereses).gte(MONTO_MAXIMO)) {
+        throw new UnprocessableEntityException(
+          'El monto del crédito es demasiado grande',
+        );
+      }
       const cotizacion = await tx.cotizacion.create({
         data: {
           empresaId: moto.empresaId,
@@ -166,6 +176,18 @@ export class CotizacionesService {
         entidad: 'cotizacion',
         entidadId: cotizacion.id,
         sucursalId: cotizacion.sucursalId,
+        // La firma lo lee para no comparar con el plan lo negociado (C17).
+        detalle: {
+          ...(!tasa.equals(plan.tasa) && {
+            tasaNegociada: tasa.toString(),
+            tasaPlan: plan.tasa.toString(),
+          }),
+          ...(!gastos.isZero() &&
+            !gastos.equals(plan.gastosAdministrativos) && {
+              gastosNegociados: aTexto(gastos),
+              gastosPlan: aTexto(plan.gastosAdministrativos),
+            }),
+        },
       });
       return cotizacion;
     });
@@ -248,8 +270,15 @@ export class CotizacionesService {
     });
   }
 
+  private tasaDe(plan: Plan, dto: CalcularDto): Decimal {
+    return dto.tasa && !plan.tasa.isZero() ? new Decimal(dto.tasa) : plan.tasa;
+  }
+
   private gastosDe(plan: Plan, dto: CalcularDto): Decimal {
-    return dto.sinGastos ? CERO : plan.gastosAdministrativos;
+    if (dto.sinGastos) return CERO;
+    return dto.gastosAdministrativos
+      ? new Decimal(dto.gastosAdministrativos)
+      : plan.gastosAdministrativos;
   }
 
   private validarPrima(moto: Moto, prima: Decimal) {

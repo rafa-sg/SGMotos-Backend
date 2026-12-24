@@ -52,8 +52,11 @@ export async function guardarFoto(
   carpeta: string,
   prefijo: string | number,
   archivo: ArchivoSubido | undefined,
+  campo = 'foto',
 ): Promise<string> {
-  if (!archivo) throw new UnprocessableEntityException('Falta el campo foto');
+  if (!archivo) {
+    throw new UnprocessableEntityException(`Falta el campo ${campo}`);
+  }
   if (archivo.size > TAMANO_MAXIMO_FOTO) {
     throw new UnprocessableEntityException('La foto pesa más de 5 MB');
   }

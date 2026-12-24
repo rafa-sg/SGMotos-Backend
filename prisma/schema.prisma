@@ -43,6 +43,7 @@ model Empresa {
   sucursales    Sucursal[]
   usuarios      Usuario[]
   perfiles      Perfil[]
+  marcas        Marca[]
   modelos       Modelo[]
   planes        Plan[]
   clientes      Cliente[]
@@ -276,6 +277,21 @@ model Cliente {
 }
 
 /// La migración agrega un índice: no se repite aunque cambien las mayúsculas.
+/// Marcas de motos, con su logo para la web. La migración agrega un índice: el
+/// nombre no se repite en la empresa, sin distinguir mayúsculas. Los modelos
+/// guardan el nombre: al cambiarlo aquí, la API lo cambia también en ellos.
+model Marca {
+  id        Int     @id @default(autoincrement())
+  empresaId Int     @map("empresa_id")
+  nombre    String  @db.VarChar(50)
+  /// /img/... la sirve el frontend; /archivos/... la API.
+  logoUrl   String? @map("logo_url") @db.VarChar(300)
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+
+  @@map("marcas")
+}
+
 model Modelo {
   id              Int        @id @default(autoincrement())
   empresaId       Int        @map("empresa_id")

@@ -953,6 +953,172 @@ describe('estado de pago de los clientes', () => {
   });
 });
 
+describe('marcas de motos', () => {
+  const crearMoto = (marca: string, modelo: string) =>
+    admin.post('/motos').send({
+      chasis: `CH-${randomUUID().slice(0, 12)}`,
+      motor: `MO-${randomUUID().slice(0, 12)}`,
+      marca,
+      modelo,
+      anio: 2026,
+      precio: '1999.00',
+      sucursalId: sucursales[0],
+    });
+  type Marca = {
+    id: number;
+    nombre: string;
+    logoUrl: string | null;
+    modelos: number;
+    modelosWeb: number;
+    motos: number;
+  };
+  const marcas = async () =>
+    (await vendedor.get('/marcas').expect(200)).body as Marca[];
+
+  it('se crean, no se repiten y solo las cambia el administrador', async () => {
+    const nombre = `Única ${corrida}`;
+    const r = await admin
+      .post('/marcas')
+      .send({ nombre: ` ${nombre} ` })
+      .expect(201);
+    const { id } = r.body as Marca;
+    expect(r.body).toEqual({
+      id,
+      nombre,
+      logoUrl: null,
+      modelos: 0,
+      modelosWeb: 0,
+      motos: 0,
+    });
+    await admin
+      .post('/marcas')
+      .send({ nombre: nombre.toUpperCase() })
+      .expect(409);
+    await admin.post('/marcas').send({ nombre: '  ' }).expect(400);
+    await vendedor.post('/marcas').send({ nombre: 'Otra' }).expect(403);
+    await vendedor.patch(`/marcas/${id}`).send({ nombre: 'X' }).expect(403);
+    await vendedor.delete(`/marcas/${id}`).expect(403);
+    await vendedor.post(`/marcas/${id}/logo`).expect(403);
+    await admin.delete(`/marcas/${id}`).expect(204);
+    await admin.delete(`/marcas/${id}`).expect(404);
+  });
+
+  it('la moto usa la registrada o la registra, y el cambio de nombre llega a sus modelos', async () => {
+    // El guion bajo no debe funcionar como comodín.
+    const nombre = `Mar_ca ${corrida}`;
+    const parecida = `MarXca ${corrida}`;
+    const [a, b, c] = await Promise.all([
+      crearMoto(nombre, 'Uno'),
+      crearMoto(nombre, 'Dos'),
+      crearMoto(parecida, 'Uno'),
+    ]);
+    expect([a.status, b.status, c.status]).toEqual([201, 201, 201]);
+    const otra = await crearMoto(nombre.toUpperCase(), 'Tres').expect(201);
+    expect((otra.body as { marca: string }).marca).toBe(nombre);
+
+    const { id } = (await marcas()).find((m) => m.nombre === nombre)!;
+    await admin.delete(`/marcas/${id}`).expect(409);
+    await admin
+      .patch(`/marcas/${id}`)
+      .send({ nombre: parecida.toLowerCase() })
+      .expect(409);
+    const nuevo = `Nueva ${corrida}`;
+    const r = await admin
+      .patch(`/marcas/${id}`)
+      .send({ nombre: nuevo })
+      .expect(200);
+    expect(r.body).toEqual({
+      id,
+      nombre: nuevo,
+      logoUrl: null,
+      modelos: 3,
+      modelosWeb: 0,
+      motos: 3,
+    });
+    const moto = (a.body as { id: number }).id;
+    expect((await admin.get(`/motos/${moto}`)).body).toMatchObject({
+      marca: nuevo,
+    });
+    expect((await marcas()).find((m) => m.nombre === parecida)?.modelos).toBe(
+      1,
+    );
+  });
+
+  it('se borra con sus modelos vacíos, pero no con motos ni fichas web', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const nombre = `Vacía ${corrida}`;
+    const moto = (await crearMoto(nombre, 'Uno').expect(201)).body as {
+      id: number;
+      modeloId: number;
+    };
+    const modelo = `/modelos/${moto.modeloId}`;
+    const { fotos } = (
+      await admin
+        .post(`${modelo}/fotos`)
+        .attach('foto', PNG, 'a.png')
+        .expect(201)
+    ).body as { fotos: string[] };
+    const marca = async () => (await marcas()).find((m) => m.nombre === nombre);
+    const { id } = (await marca())!;
+
+    await admin.delete(`/marcas/${id}`).expect(409);
+    await admin.delete(`/motos/${moto.id}`).expect(204);
+    await admin
+      .patch(modelo)
+      .send({ clave: `v-${corrida}` })
+      .expect(200);
+    expect(await marca()).toMatchObject({
+      modelos: 1,
+      modelosWeb: 1,
+      motos: 0,
+    });
+    await admin.delete(`/marcas/${id}`).expect(409);
+    await admin.get(fotos[0]).expect(200);
+
+    await admin.patch(modelo).send({ clave: null }).expect(200);
+    await admin.delete(`/marcas/${id}`).expect(204);
+    expect(await marca()).toBeUndefined();
+    await admin.get(modelo).expect(404);
+    await admin.get(fotos[0]).expect(404);
+  });
+
+  it('guarda el logo, reemplaza el anterior y lo muestra en la web', async () => {
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const { id } = (
+      await admin
+        .post('/marcas')
+        .send({ nombre: `Logo ${corrida}` })
+        .expect(201)
+    ).body as Marca;
+    const ruta = `/marcas/${id}/logo`;
+    await admin.post(ruta).expect(422);
+    await admin
+      .post(ruta)
+      .attach('logo', Buffer.from('no'), 'a.png')
+      .expect(422);
+    const subir = async () =>
+      (
+        (await admin.post(ruta).attach('logo', PNG, 'a.png').expect(201))
+          .body as Marca
+      ).logoUrl!;
+    const primero = await subir();
+    const segundo = await subir();
+    await admin.get(primero).expect(404);
+    await admin.get(segundo).expect(200);
+    const web = await request(app.getHttpServer())
+      .get('/catalogo/marcas')
+      .query({ empresaId })
+      .expect(200);
+    expect(web.body).toContainEqual({
+      id,
+      nombre: `Logo ${corrida}`,
+      logoUrl: segundo,
+    });
+    await admin.delete(`/marcas/${id}`).expect(204);
+    await admin.get(segundo).expect(404);
+  });
+});
+
 describe('modelos y catálogo de la web', () => {
   const PNG = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
